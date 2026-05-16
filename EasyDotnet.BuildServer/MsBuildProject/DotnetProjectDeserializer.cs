@@ -132,6 +132,10 @@ public static class DotnetProjectDeserializer
         DebugSymbols: bag.Get(MsBuildProperties.DebugSymbols),
         ImportDirectoryBuildProps: bag.Get(MsBuildProperties.ImportDirectoryBuildProps),
         ImportDirectoryPackagesProps: bag.Get(MsBuildProperties.ImportDirectoryPackagesProps),
+        ManagePackageVersionsCentrally: bag.Get(MsBuildProperties.ManagePackageVersionsCentrally),
+        DirectoryPackagesPropsPath: bag.Get(MsBuildProperties.DirectoryPackagesPropsPath),
+        DirectoryBuildPropsPath: bag.Get(MsBuildProperties.DirectoryBuildPropsPath),
+        DirectoryBuildTargetsPath: bag.Get(MsBuildProperties.DirectoryBuildTargetsPath),
         MinimumMSBuildVersion: bag.Get(MsBuildProperties.MinimumMSBuildVersion),
         BundledMSBuildVersion: bag.Get(MsBuildProperties.BundledMSBuildVersion),
         MSBuildBinPath: bag.Get(MsBuildProperties.MSBuildBinPath),
@@ -156,7 +160,6 @@ public static class DotnetProjectDeserializer
         SelfContained: bag.Get(MsBuildProperties.SelfContained),
         UserProfileRuntimeStorePath: bag.Get(MsBuildProperties.UserProfileRuntimeStorePath),
         TargetPlatformIdentifier: bag.Get(MsBuildProperties.TargetPlatformIdentifier),
-        ManagePackageVersionsCentrally: bag.Get(MsBuildProperties.ManagePackageVersionsCentrally),
         Nullable: bag.Get(MsBuildProperties.Nullable),
         ImplicitUsings: bag.Get(MsBuildProperties.ImplicitUsings)
       );

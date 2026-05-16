@@ -139,6 +139,10 @@ public record DotnetProject
     bool DebugSymbols,
     bool ImportDirectoryBuildProps,
     bool ImportDirectoryPackagesProps,
+    bool ManagePackageVersionsCentrally,
+    string? DirectoryPackagesPropsPath,
+    string? DirectoryBuildPropsPath,
+    string? DirectoryBuildTargetsPath,
     string? MinimumMSBuildVersion,
     string? BundledMSBuildVersion,
     string? MSBuildBinPath,
@@ -163,7 +167,6 @@ public record DotnetProject
     bool SelfContained,
     string? UserProfileRuntimeStorePath,
     string? TargetPlatformIdentifier,
-    bool ManagePackageVersionsCentrally,
     bool Nullable,
     bool ImplicitUsings
 );
