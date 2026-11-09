@@ -36,6 +36,7 @@ public sealed class RoslynStartCommand : AsyncCommand<RoslynStartCommand.Setting
     [CommandOption("--analyzer <PATH>")]
     public string[] AnalyzerAssemblies { get; init; } = [];
 
+    // TODO: remove; unused since the extension stopped depending on ExternalAccess.Extensions.dll
     [Description("Full path to the Roslyn dependency used with DevKit (optional).")]
     [CommandOption("--devKitDependencyPath <PATH>")]
     public string? DevKitDependencyPath { get; init; }
