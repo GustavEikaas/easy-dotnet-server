@@ -21,7 +21,7 @@ inputs:
   sharpdbgVersion:
     description: 'SharpDbg.Cli dotnet tool version'
     required: true
-    default: '0.1.17'
+    default: '0.1.20'
   dncdbgVersion:
     description: 'dncdbg release version'
     required: true
