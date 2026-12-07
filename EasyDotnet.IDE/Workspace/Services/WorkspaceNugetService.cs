@@ -3,6 +3,7 @@ using EasyDotnet.IDE.BuildHost;
 using EasyDotnet.IDE.Editor;
 using EasyDotnet.IDE.Interfaces;
 using EasyDotnet.IDE.Models.Client.Prompt;
+using EasyDotnet.IDE.Utils;
 using EasyDotnet.IDE.Workspace.Controllers;
 using EasyDotnet.Services;
 using Microsoft.Extensions.Logging;
@@ -105,16 +106,12 @@ public class WorkspaceNugetService(
   private async Task<List<ValidatedDotnetProject>> GetPackableProjectsFromRootAsync(CancellationToken ct)
   {
     var rootDir = clientService.RequireRootDir();
-    var csprojFiles = Directory.EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-    {
-      MaxRecursionDepth = ProjectSearchDepth,
-      RecurseSubdirectories = true
-    }).ToArray();
+    var projectFiles = ProjectFileFinder.EnumerateProjectFiles(rootDir, ProjectSearchDepth).ToArray();
 
-    if (csprojFiles.Length == 0) return [];
+    if (projectFiles.Length == 0) return [];
 
     return [.. (await buildHostManager
-            .GetProjectPropertiesBatchAsync(new GetProjectPropertiesBatchRequest(csprojFiles, Configuration), ct)
+            .GetProjectPropertiesBatchAsync(new GetProjectPropertiesBatchRequest(projectFiles, Configuration), ct)
             .ToListAsync(ct))
             .Where(r => r.Success && r.Project?.IsPackable == true)
             .Select(r => r.Project!)];

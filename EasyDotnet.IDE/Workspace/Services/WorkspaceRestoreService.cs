@@ -12,7 +12,7 @@ public class WorkspaceRestoreService(IClientService clientService, IEditorServic
     var target = ResolveTarget();
     if (target == null)
     {
-      await editorService.DisplayError("No sln or csproj target found");
+      await editorService.DisplayError("No sln or project target found");
       return;
     }
     var args = new List<string> { "restore", target };
@@ -38,12 +38,6 @@ public class WorkspaceRestoreService(IClientService clientService, IEditorServic
       return solutionFile;
     }
 
-    var csprojFiles = Directory.EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-    {
-      MaxRecursionDepth = 3,
-      RecurseSubdirectories = true,
-    }).ToList();
-
-    return csprojFiles.FirstOrDefault();
+    return ProjectFileFinder.EnumerateProjectFiles(rootDir).FirstOrDefault();
   }
 }

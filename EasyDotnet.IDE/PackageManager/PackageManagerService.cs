@@ -5,6 +5,7 @@ using EasyDotnet.IDE.Interfaces;
 using EasyDotnet.IDE.Models.Client.Quickfix;
 using EasyDotnet.IDE.Models.Solution;
 using EasyDotnet.IDE.Picker.Models;
+using EasyDotnet.IDE.Utils;
 using EasyDotnet.Services;
 using Microsoft.Extensions.Logging;
 
@@ -209,12 +210,7 @@ public class PackageManagerService(
     }
     else
     {
-      projectPaths = [.. Directory
-          .EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-          {
-            MaxRecursionDepth = ProjectSearchDepth,
-            RecurseSubdirectories = true,
-          })];
+      projectPaths = [.. ProjectFileFinder.EnumerateProjectFiles(rootDir, ProjectSearchDepth)];
     }
 
     if (projectPaths.Count == 0)

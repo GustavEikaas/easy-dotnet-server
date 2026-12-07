@@ -411,12 +411,12 @@ public class WorkspaceService(
       return true;
     }
 
-    if (Path.IsPathRooted(filePath) && filePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+    if (Path.IsPathRooted(filePath) && DotnetFileTypes.IsAnySourceFile(filePath))
     {
       return true;
     }
 
-    _ = editorService.DisplayError($"Invalid FilePath '{filePath}': must be an absolute path to a .cs file");
+    _ = editorService.DisplayError($"Invalid FilePath '{filePath}': must be an absolute path to a .cs or .fs file");
     return false;
   }
 
