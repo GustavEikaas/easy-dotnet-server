@@ -624,11 +624,16 @@ public class OperationExecutor(
       }
     }
 
-    public IEnumerable<StatusUpdate> Started(string leafId) =>
-        _parentsByLeaf.GetValueOrDefault(leafId, [])
-            .Where(_runningParents.Add)
-            .Select(parentId => new StatusUpdate(parentId, new TestNodeStatus.Running()))
-            .ToList();
+    public IEnumerable<StatusUpdate> Started(string leafId)
+    {
+      if (!_parentsByLeaf.TryGetValue(leafId, out var parentIds)) yield break;
+
+      foreach (var parentId in parentIds)
+      {
+        if (_runningParents.Add(parentId))
+          yield return new StatusUpdate(parentId, new TestNodeStatus.Running());
+      }
+    }
 
     public IEnumerable<StatusUpdate> Record(string leafId)
     {

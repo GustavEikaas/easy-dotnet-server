@@ -11,8 +11,8 @@ public class NodeRegistry
 
   private readonly ConcurrentDictionary<string, TestNodeStatusKind?> _lastStatus = new();
 
-  // Parent → child ids. Writes to _nodes, _children and _leafCount happen under _structureLock,
-  // which the private helpers below expect to be held.
+  // Parent → child ids. Writes to _nodes, _children, _leafCount and the native id maps happen
+  // under _structureLock, which the private helpers below expect to be held.
   private readonly object _structureLock = new();
   private readonly Dictionary<string, HashSet<string>> _children = new(StringComparer.Ordinal);
   private int _leafCount;
@@ -41,12 +41,12 @@ public class NodeRegistry
       }
 
       _nodes[node.Id] = node;
-    }
 
-    if (native is not null)
-    {
-      _stableToNative[node.Id] = native;
-      _nativeToStable[native.Id] = node.Id;
+      if (native is not null)
+      {
+        _stableToNative[node.Id] = native;
+        _nativeToStable[native.Id] = node.Id;
+      }
     }
   }
 
@@ -117,10 +117,10 @@ public class NodeRegistry
       _nodes.Clear();
       _children.Clear();
       _leafCount = 0;
+      _stableToNative.Clear();
+      _nativeToStable.Clear();
+      _lastStatus.Clear();
     }
-    _stableToNative.Clear();
-    _nativeToStable.Clear();
-    _lastStatus.Clear();
   }
 
   public void ClearDescendants(string rootId)
@@ -212,8 +212,10 @@ public class NodeRegistry
     while (queue.Count > 0)
     {
       if (!_children.TryGetValue(queue.Dequeue(), out var childIds)) continue;
-      foreach (var childId in childIds.Where(visited.Add))
+      foreach (var childId in childIds)
       {
+        if (!visited.Add(childId)) continue;
+
         result.Add(childId);
         queue.Enqueue(childId);
       }
