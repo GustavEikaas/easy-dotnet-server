@@ -897,6 +897,8 @@ public class TestRunnerService(
 
     TrackOperationStart(token, opCts, control);
 
+    var isProbableTest = registry.Get(nodeId)?.Type is NodeType.ProbableTest;
+
     try
     {
       var node = registry.Get(nodeId)
@@ -909,6 +911,11 @@ public class TestRunnerService(
     catch (OperationCanceledException)
     {
       await ResetTransientNodesAsync(token.OperationId, markCancelled: true);
+
+      // A ProbableTest gets no status of its own while it runs, so a client waiting on its id never sees it cancelled.
+      if (isProbableTest)
+        await dispatcher.SendStatusAsync(nodeId, new TestNodeStatus.Cancelled(), operationId: token.OperationId);
+
       await dispatcher.SendRunnerStatusAsync(BuildCancelledStatus(), token.OperationId);
       return new OperationResult(Success: false);
     }
@@ -1115,6 +1122,9 @@ public class TestRunnerService(
 
     var (_, passed, failed, skipped, cancelled, inconclusive) = counter.Snapshot();
 
+    if (!registry.Exists(nodeId))
+      await ReportReplacedProbableAsync(nodeId, runNodeId, counter, token.OperationId);
+
     await dispatcher.SendRunnerStatusAsync(new TestRunnerStatus(
         IsLoading: false, CurrentOperation: null,
         OverallStatus: failed > 0 ? OverallStatus.Failed : inconclusive > 0 ? OverallStatus.Inconclusive : OverallStatus.Passed,
@@ -1126,6 +1136,31 @@ public class TestRunnerService(
     await MaybeNotifyFinishedAsync(source, passed, failed, skipped, cancelled, inconclusive, token.Ct);
 
     return new OperationResult(Success: failed == 0);
+  }
+
+  /// <summary>
+  /// Discovery removes a run ProbableTest and registers the real test under another id, but clients
+  /// such as neotest still wait for a terminal status and results on the id they asked to run.
+  /// </summary>
+  private async Task ReportReplacedProbableAsync(
+      string probableId, string successorId, RunProgressCounter counter, long operationId)
+  {
+    if (successorId == probableId)
+    {
+      await dispatcher.SendStatusAsync(probableId,
+          new TestNodeStatus.Faulted("Test was not found in the built assembly"), operationId: operationId);
+      return;
+    }
+
+    var detail = detailStore.Get(successorId);
+    if (detail is not null)
+      detailStore.Set(probableId, detail);
+
+    var (_, passed, failed, skipped, _, inconclusive) = counter.Snapshot();
+    var durationDisplay = detail?.DurationMs is { } ms ? FormatDuration(ms) : "";
+    await dispatcher.SendStatusAsync(probableId,
+        TestStatusPriority.AggregateTerminalStatus(passed, failed, skipped, inconclusive, durationDisplay),
+        operationId: operationId);
   }
 
   private async Task<ValidatedDotnetProject?> ResolveProjectAsync(
