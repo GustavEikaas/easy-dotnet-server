@@ -130,7 +130,7 @@ public sealed class VsTestAdapter(
 
       var channel = Channel.CreateUnbounded<VsTestRunEvent>();
 
-      var toRun = tests.Select(t => t.RunHandle).OfType<TestCase>().ToList();
+      var toRun = tests.Cast<NativeTest.VsTest>().Select(t => t.TestCase).ToList();
       if (toRun.Count < tests.Count)
       {
         _logger.LogWarning("{Missing} of {Requested} tests have no discovered TestCase and are not run",

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using EasyDotnet.BuildServer.Contracts;
-using EasyDotnet.IDE.TestRunner;
 using EasyDotnet.IDE.TestRunner.Adapters;
 using EasyDotnet.IDE.TestRunner.Analysis;
 using EasyDotnet.IDE.TestRunner.Dispatch;
@@ -169,7 +168,12 @@ public class OperationExecutor(
                       ? [TestAction.Run, TestAction.Debug, TestAction.GoToSource]
                       : [TestAction.Run, TestAction.Debug]
               );
-          registry.Register(methodNode, new NativeTest(discovered.NativeId, discovered.RunHandle));
+
+          NativeTest toRegister = discovered.VsTestCase is null
+            ? new NativeTest.Mtp(discovered.NativeId)
+            : new NativeTest.VsTest(discovered.VsTestCase);
+
+          registry.Register(methodNode, toRegister);
           pendingEmit.Add(methodNode);
         }
         finally
