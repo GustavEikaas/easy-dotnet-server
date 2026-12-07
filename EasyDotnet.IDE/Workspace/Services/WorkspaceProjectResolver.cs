@@ -3,6 +3,7 @@ using EasyDotnet.IDE.BuildHost;
 using EasyDotnet.IDE.Interfaces;
 using EasyDotnet.IDE.Models.Client.Prompt;
 using EasyDotnet.IDE.Settings;
+using EasyDotnet.IDE.Utils;
 using LaunchProfile = EasyDotnet.IDE.Models.LaunchProfile.LaunchProfile;
 
 namespace EasyDotnet.IDE.Workspace.Services;
@@ -70,8 +71,9 @@ public class WorkspaceProjectResolver(
         solutionFile, p => p.IsRunnable, ct: ct);
 
     var includeScriptOption = singleFilePath is not null
+        && DotnetFileTypes.IsCsSourceFile(singleFilePath)
         && clientService.SupportsSingleFileExecution
-        && FindCsprojForFile(singleFilePath) is null;
+        && FindProjectForFile(singleFilePath) is null;
 
     if (projects.Count == 0 && !includeScriptOption)
     {
@@ -106,10 +108,10 @@ public class WorkspaceProjectResolver(
 
     if (filePath is not null)
     {
-      var csproj = FindCsprojForFile(filePath);
-      if (csproj is not null)
+      var projectFile = FindProjectForFile(filePath);
+      if (projectFile is not null)
       {
-        var project = await EvaluateProjectAsync(csproj, ct);
+        var project = await EvaluateProjectAsync(projectFile, ct);
         if (project is not null) return ProjectTarget(project);
         return null;
       }
@@ -122,7 +124,7 @@ public class WorkspaceProjectResolver(
       return picked is null ? null : ProjectTarget(picked);
     }
 
-    if (filePath is not null && clientService.SupportsSingleFileExecution) return SingleFileTarget(filePath);
+    if (filePath is not null && DotnetFileTypes.IsCsSourceFile(filePath) && clientService.SupportsSingleFileExecution) return SingleFileTarget(filePath);
 
     await editorService.DisplayError("No runnable projects found");
     return null;
@@ -159,14 +161,10 @@ public class WorkspaceProjectResolver(
 
   private async Task<List<ValidatedDotnetProject>> GetRunnableProjectsAsync(string rootDir, CancellationToken ct)
   {
-    var csprojFiles = Directory.EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-    {
-      MaxRecursionDepth = ProjectSearchDepth,
-      RecurseSubdirectories = true
-    });
+    var projectFiles = ProjectFileFinder.EnumerateProjectFiles(rootDir, ProjectSearchDepth);
 
     return [.. (await buildHostManager
-            .GetProjectPropertiesBatchAsync(new GetProjectPropertiesBatchRequest([.. csprojFiles], null), ct)
+            .GetProjectPropertiesBatchAsync(new GetProjectPropertiesBatchRequest([.. projectFiles], null), ct)
             .ToListAsync(ct))
             .Where(r => r.Success && r.Project?.IsRunnable == true)
             .Select(r => r.Project!)];
@@ -199,24 +197,8 @@ public class WorkspaceProjectResolver(
     return null;
   }
 
-  /// <summary>
-  /// Walks parent directories from <paramref name="filePath"/> up to the workspace root,
-  /// returning the first .csproj found, or null if none exists in the hierarchy.
-  /// Replaces both the inline walk in ResolveNoSolutionAsync and the old HasCsprojInParentDirs check.
-  /// </summary>
-  private string? FindCsprojForFile(string filePath)
-  {
-    var rootDir = clientService.RequireRootDir();
-    var dir = Path.GetDirectoryName(filePath);
-    while (dir is not null)
-    {
-      var csproj = Directory.EnumerateFiles(dir, "*.csproj").FirstOrDefault();
-      if (csproj is not null) return csproj;
-      if (string.Equals(dir, rootDir, StringComparison.OrdinalIgnoreCase)) break;
-      dir = Path.GetDirectoryName(dir);
-    }
-    return null;
-  }
+  private string? FindProjectForFile(string filePath) =>
+      ProjectFileFinder.FindEnclosingProjectFile(filePath, clientService.RequireRootDir());
 
   private void PersistProject(ValidatedDotnetProject p)
   {

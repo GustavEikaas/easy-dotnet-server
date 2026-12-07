@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using EasyDotnet.BuildServer.Contracts;
 using EasyDotnet.IDE.Interfaces;
 using EasyDotnet.IDE.Models.Solution;
+using EasyDotnet.IDE.Utils;
 using EasyDotnet.IDE.Workspace.BuildConfiguration;
 using Microsoft.Extensions.Logging;
 
@@ -113,14 +114,10 @@ public class WorkspaceBuildHostManager : IBuildHostManager
       string? platform = null,
       CancellationToken ct = default)
   {
-    var csprojFiles = Directory.EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-    {
-      MaxRecursionDepth = maxDepth,
-      RecurseSubdirectories = true
-    });
+    var projectFiles = ProjectFileFinder.EnumerateProjectFiles(rootDir, maxDepth);
 
     var results = new List<ValidatedDotnetProject>();
-    var request = new GetProjectPropertiesBatchRequest([.. csprojFiles], configuration, platform);
+    var request = new GetProjectPropertiesBatchRequest([.. projectFiles], configuration, platform);
 
     await foreach (var result in GetProjectPropertiesBatchAsync(request, ct))
     {

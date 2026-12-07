@@ -14,6 +14,11 @@ public class RoslynService(ILogger<RoslynService> logService)
 {
   public async Task<List<VariableResult>> AnalyzeAsync(string sourceFilePath, int lineNumber)
   {
+    if (!DotnetFileTypes.IsCsSourceFile(sourceFilePath))
+    {
+      return [];
+    }
+
     using var workspace = MSBuildWorkspace.Create();
 
     var csprojPath = FindCsprojFromFile(sourceFilePath)

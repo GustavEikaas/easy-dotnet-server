@@ -96,19 +96,15 @@ public class WorkspaceTestService(
   {
     var rootDir = clientService.RequireRootDir();
 
-    var csprojFiles = Directory.EnumerateFiles(rootDir, "*.csproj", new EnumerationOptions
-    {
-      MaxRecursionDepth = 3,
-      RecurseSubdirectories = true
-    }).ToList();
+    var projectFiles = ProjectFileFinder.EnumerateProjectFiles(rootDir).ToList();
 
-    if (csprojFiles.Count == 0)
+    if (projectFiles.Count == 0)
     {
       await editorService.DisplayError("No project files found");
       return;
     }
 
-    var evaluated = await buildHostManager.GetProjectPropertiesBatchAsync(new([.. csprojFiles], null), ct).ToListAsync(ct);
+    var evaluated = await buildHostManager.GetProjectPropertiesBatchAsync(new([.. projectFiles], null), ct).ToListAsync(ct);
 
     var testProjects = evaluated
         .Where(r => r.Success && r.Project is not null && (r.Project.IsMTP || r.Project.IsVsTest))

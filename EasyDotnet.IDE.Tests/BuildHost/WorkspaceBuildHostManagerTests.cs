@@ -87,6 +87,44 @@ public sealed class WorkspaceBuildHostManagerTests
     await Assert.That(inner.RestoreRequests[0].Platform).IsNull();
   }
 
+  [Test]
+  public async Task GetProjectsFromDirectoryAsync_DiscoversCsprojAndFsproj()
+  {
+    var tempDir = Path.Combine(Path.GetTempPath(), $"easy-dotnet-dir-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(Path.Combine(tempDir, "CsApp"));
+    Directory.CreateDirectory(Path.Combine(tempDir, "FsApp"));
+    var csproj = Path.Combine(tempDir, "CsApp", "CsApp.csproj");
+    var fsproj = Path.Combine(tempDir, "FsApp", "FsApp.fsproj");
+    File.WriteAllText(csproj, "");
+    File.WriteAllText(fsproj, "");
+
+    try
+    {
+      var inner = new CapturingBuildHostManager();
+      var manager = CreateManager(
+          inner,
+          new NoOpSolutionService(),
+          new ResolvedBuildConfiguration(
+              fsproj,
+              new WorkspaceBuildConfiguration("Debug", "Any CPU"),
+              "Debug",
+              null,
+              Build: true,
+              Deploy: false,
+              UsedProjectMapping: false));
+
+      await manager.GetProjectsFromDirectoryAsync(tempDir, ct: CancellationToken.None);
+
+      var evaluatedPaths = inner.PropertyRequests.SelectMany(r => r.ProjectPaths).ToList();
+      await Assert.That(evaluatedPaths).Contains(csproj);
+      await Assert.That(evaluatedPaths).Contains(fsproj);
+    }
+    finally
+    {
+      Directory.Delete(tempDir, recursive: true);
+    }
+  }
+
   private static WorkspaceBuildHostManager CreateManager(
       CapturingBuildHostManager inner,
       ISolutionService solutionService,
@@ -160,6 +198,7 @@ public sealed class WorkspaceBuildHostManagerTests
   {
     public List<RestoreRequest> RestoreRequests { get; } = [];
     public List<BatchBuildRequest> BuildRequests { get; } = [];
+    public List<GetProjectPropertiesBatchRequest> PropertyRequests { get; } = [];
 
     public void Dispose() { }
 
@@ -167,8 +206,11 @@ public sealed class WorkspaceBuildHostManagerTests
 
     public IAsyncEnumerable<ProjectEvaluationResult> GetProjectPropertiesBatchAsync(
         GetProjectPropertiesBatchRequest request,
-        CancellationToken cancellationToken) =>
-        Empty<ProjectEvaluationResult>();
+        CancellationToken cancellationToken)
+    {
+      PropertyRequests.Add(request);
+      return Empty<ProjectEvaluationResult>();
+    }
 
     public Task<GetWatchListResponse> GetProjectWatchListAsync(GetWatchListRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new GetWatchListResponse([]));

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using EasyDotnet.BuildServer.Contracts;
 using EasyDotnet.Debugger.Services;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -53,7 +54,7 @@ public sealed class VariableLocationResolver(ILogger<VariableLocationResolver>? 
   {
     try
     {
-      if (string.IsNullOrEmpty(path) || !File.Exists(path))
+      if (string.IsNullOrEmpty(path) || !DotnetFileTypes.IsCsSourceFile(path) || !File.Exists(path))
       {
         return null;
       }
