@@ -1,3 +1,5 @@
+using Microsoft.VisualStudio.TestPlatform.ObjectModel;
+
 namespace EasyDotnet.IDE.TestRunner.Models;
 
 /// <summary>
@@ -8,6 +10,9 @@ public record DiscoveredTest
 {
   /// <summary>VSTest GUID string or MTP Uid. Used only for dispatch to the framework.</summary>
   public required string NativeId { get; init; }
+
+  /// <summary>Object the adapter needs to run this test without rediscovering (VSTest's TestCase).</summary>
+  public TestCase? VsTestCase { get; init; }
 
   public required string FullyQualifiedName { get; init; }
 
