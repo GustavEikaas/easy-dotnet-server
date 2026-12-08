@@ -230,7 +230,7 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
 
     // Regression guard: the first run must actually dispatch and report a terminal
     // status on the reconciled node. Before the fix, no status ever landed because
-    // RunNodeAsync was called with the stale probable id.
+    // RunNodesAsync was called with the stale probable id.
     Assert.True(
       LastStatusKind.TryGetValue(reconciled!.Id, out var kind)
         && kind is "Passed" or "Failed" or "Skipped",

@@ -195,7 +195,7 @@ public abstract class XUnitV3MtpDiscoveryTests<TContainer> : TestRunnerTestBase<
     await BeginCall(Container.Rpc.TestRunnerRunAsync(target.Id), TimeSpan.FromMinutes(2));
 
     // The leaf we asked for must run end-to-end. This is the path that regressed:
-    // running a single discovered leaf re-discovers, then RunNodeAsync executes only
+    // running a single discovered leaf re-discovers, then RunNodesAsync executes only
     // that node — before the fix it could bail after discovery with no run at all.
     Assert.True(
       StatusHistory.TryGetValue(target.Id, out var history) &&
@@ -209,6 +209,41 @@ public abstract class XUnitV3MtpDiscoveryTests<TContainer> : TestRunnerTestBase<
         LastStatusKind.TryGetValue(sibling.Id, out var kind) && kind is "Running" or "Passed" or "Failed",
         $"Sibling {sibling.DisplayName} should not have run, but saw status '{kind}'.");
     }
+  }
+
+  [Fact]
+  public async Task Run_MultipleLeafIds_RunsExactlyThoseLeavesInOneCall()
+  {
+    using var fixture = new TestProjectFixtureBuilder()
+      .WithName("Sample.XUnitV3MultiLeaf")
+      .WithFramework(TestFrameworkKind.XUnitV3Mtp)
+      .WithFile("SlowTests.cs", TestFixtures.XUnitSlowTests)
+      .Build();
+
+    await InitializeTestRunnerAsync(fixture);
+
+    var methods = NodesOfType(NodeTypeNames.TestMethod).ToList();
+    Assert.Equal(3, methods.Count);
+
+    var targets = methods.Where(m => m.DisplayName is "A" or "C").ToList();
+    var skipped = Assert.Single(methods, m => m.DisplayName == "B");
+
+    await BeginCall(Container.Rpc.TestRunnerRunManyAsync(targets.Select(t => t.Id)), TimeSpan.FromMinutes(2));
+
+    foreach (var target in targets)
+    {
+      Assert.True(
+        StatusHistory.TryGetValue(target.Id, out var history) &&
+          HistoryContainsInOrder(history, "Queued", "Running", "Passed"),
+        $"Expected {target.DisplayName} to go Queued→Running→Passed. Node dump:\n{DumpNodes()}");
+    }
+
+    Assert.False(
+      LastStatusKind.TryGetValue(skipped.Id, out var kind) && kind is "Queued" or "Running" or "Passed" or "Failed",
+      $"B was not requested and should not have run, but saw status '{kind}'.");
+
+    Assert.NotNull(LastRunnerStatus);
+    Assert.Equal(2, LastRunnerStatus!.TotalPassed);
   }
 
   private string DumpNodes() =>
