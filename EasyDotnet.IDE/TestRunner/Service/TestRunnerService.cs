@@ -273,11 +273,11 @@ public class TestRunnerService(
     }
   }
 
-  public async Task<OperationResult> RunAsync(string nodeId, string? source, CancellationToken ct)
-      => await ExecuteOnNodeAsync(nodeId, "run", debug: false, source, ct);
+  public async Task<OperationResult> RunAsync(IReadOnlyList<string> nodeIds, string? source, CancellationToken ct)
+      => await ExecuteOnNodesAsync(nodeIds, "run", debug: false, source, ct);
 
-  public async Task<OperationResult> DebugAsync(string nodeId, string? source, CancellationToken ct)
-      => await ExecuteOnNodeAsync(nodeId, "debug", debug: true, source, ct);
+  public async Task<OperationResult> DebugAsync(IReadOnlyList<string> nodeIds, string? source, CancellationToken ct)
+      => await ExecuteOnNodesAsync(nodeIds, "debug", debug: true, source, ct);
 
   public async Task CancelAsync(CancellationToken ct)
   {
@@ -716,7 +716,9 @@ public class TestRunnerService(
 
   public Dictionary<string, NeotestBatchResultDto> GetNeotestBatchResults(string[] ids) =>
       ids
-          .Select(id => (id, detail: detailStore.Get(id), node: registry.Get(id)))
+          .Select(id => (id, runId: registry.ResolveId(id)))
+          // neotest can still ask for a replaced ProbableTest's id, e.g. as a leaf of a class run.
+          .Select(x => (x.id, detail: detailStore.Get(x.runId), node: registry.Get(x.runId)))
           .Where(x => x.detail is not null)
           .ToDictionary(
               x => x.id,
@@ -858,35 +860,8 @@ public class TestRunnerService(
     return string.Join(".", segments);
   }
 
-  /// <summary>
-  /// If <paramref name="nodeId"/> pointed to a ProbableTest that has now been replaced
-  /// (same FilePath + ParentId + DisplayName) by a real TestMethod / TheoryGroup under a
-  /// different stable id (adapters disagree on whether <c>discovered.MethodName</c> is
-  /// short or FQN), returns the successor's id. Otherwise returns <paramref name="nodeId"/>.
-  /// </summary>
-  private string ResolveProbableSuccessor(
-      string nodeId,
-      (string? FilePath, string? ParentId, string MethodName) snapshot)
-  {
-    if (snapshot.FilePath is null || snapshot.ParentId is null) return nodeId;
-
-    var current = registry.Get(nodeId);
-    if (current is not null && current.Type is not NodeType.ProbableTest) return nodeId;
-
-    var normalized = snapshot.FilePath.Replace('\\', '/');
-    var successor = registry.GetChildren(snapshot.ParentId).FirstOrDefault(n =>
-        (n.Type is NodeType.TestMethod or NodeType.TheoryGroup) &&
-        string.Equals(n.DisplayName, snapshot.MethodName, StringComparison.Ordinal) &&
-        string.Equals(
-            n.FilePath?.Replace('\\', '/'),
-            normalized,
-            StringComparison.OrdinalIgnoreCase));
-
-    return successor?.Id ?? nodeId;
-  }
-
-  private async Task<OperationResult> ExecuteOnNodeAsync(
-      string nodeId, string opName, bool debug, string? source, CancellationToken ct)
+  private async Task<OperationResult> ExecuteOnNodesAsync(
+      IReadOnlyList<string> nodeIds, string opName, bool debug, string? source, CancellationToken ct)
   {
     var opCts = new CancellationTokenSource();
     var control = new OperationControl();
@@ -896,24 +871,30 @@ public class TestRunnerService(
 
     TrackOperationStart(token, opCts, control);
 
-    var isProbableTest = registry.Get(nodeId)?.Type is NodeType.ProbableTest;
+    // A ProbableTest, or the stale id of one discovery replaced, gets no status of its own while it runs.
+    var reportedIds = nodeIds
+        .Where(id => registry.Get(id)?.Type is NodeType.ProbableTest || registry.ResolveId(id) != id)
+        .ToList();
 
     try
     {
-      var node = registry.Get(nodeId)
-          ?? throw new KeyNotFoundException($"Node {nodeId} not found");
+      // Its terminal status may repeat the previous run's, which the dispatcher would drop as unchanged.
+      foreach (var id in reportedIds)
+        await dispatcher.SendStatusAsync(id, new TestNodeStatus.Queued(), operationId: token.OperationId);
 
-      return node.Type is NodeType.Solution
-          ? await ExecuteMultiProjectAsync(nodeId, node, control, token, debug, source)
-          : await ExecuteSingleProjectAsync(nodeId, node, control, token, debug, source);
+      if (nodeIds is [var nodeId] && registry.Get(registry.ResolveId(nodeId)) is { Type: not NodeType.Solution } node)
+      {
+        return await ExecuteSingleProjectAsync(nodeId, node, control, token, debug, source);
+      }
+
+      return await ExecuteMultiProjectAsync(nodeIds, control, token, debug, source);
     }
     catch (OperationCanceledException)
     {
       await ResetTransientNodesAsync(token.OperationId, markCancelled: true);
 
-      // A ProbableTest gets no status of its own while it runs, so a client waiting on its id never sees it cancelled.
-      if (isProbableTest)
-        await dispatcher.SendStatusAsync(nodeId, new TestNodeStatus.Cancelled(), operationId: token.OperationId);
+      foreach (var id in reportedIds)
+        await dispatcher.SendStatusAsync(id, new TestNodeStatus.Cancelled(), operationId: token.OperationId);
 
       await dispatcher.SendRunnerStatusAsync(BuildCancelledStatus(), token.OperationId);
       return new OperationResult(Success: false);
@@ -924,35 +905,29 @@ public class TestRunnerService(
     }
   }
 
+  /// <summary>
+  /// Runs a Solution node or several requested nodes. Every owning project is built in one
+  /// batch and rediscovered, then runs its share of the requested nodes in one adapter session.
+  /// </summary>
   private async Task<OperationResult> ExecuteMultiProjectAsync(
-      string nodeId,
-      TestNode node,
+      IReadOnlyList<string> nodeIds,
       OperationControl control,
       OperationToken token,
       bool debug,
       string? source)
   {
-    var projectNodes = (node.Type is NodeType.Project
-            ? [node]
-            : registry.GetDescendants(nodeId).Where(n => n.Type is NodeType.Project))
-        .ToList();
+    var knownIds = nodeIds.Where(id => registry.Get(registry.ResolveId(id)) is not null).ToList();
+    var targets = await ResolveRunTargetsAsync(nodeIds, token.Ct);
 
-    if (projectNodes.Count == 0)
+    if (targets.Count == 0)
     {
       await dispatcher.SendRunnerStatusAsync(BuildIdleStatus(), token.OperationId);
       return new OperationResult(Success: true);
     }
 
-    // A multi-targeted project has one node per TFM sharing a path, so keep each project with its node.
-    var targets = (await Task.WhenAll(projectNodes.Select(async pn =>
-            (Node: pn, Project: await ResolveProjectAsync(pn.Id, token.Ct)))))
-        .Where(t => t.Project is not null)
-        .Select(t => (t.Node, Project: t.Project!))
-        .ToList();
-
     await dispatcher.SendRunnerStatusAsync(BuildLoadingStatus("Building", OverallStatus.Building), token.OperationId);
-    foreach (var pn in projectNodes)
-      await dispatcher.SendStatusAsync(pn.Id, new TestNodeStatus.Building(), operationId: token.OperationId);
+    foreach (var t in targets)
+      await dispatcher.SendStatusAsync(t.ProjectNodeId, new TestNodeStatus.Building(), operationId: token.OperationId);
 
     var targetsByPath = targets
         .GroupBy(t => t.Project.ProjectFullPath, StringComparer.OrdinalIgnoreCase)
@@ -966,48 +941,61 @@ public class TestRunnerService(
       token.Ct.ThrowIfCancellationRequested();
       if (result.Kind != BatchBuildResultKind.Finished) { continue; }
 
-      foreach (var (pn, _) in targetsByPath.GetValueOrDefault(result.ProjectPath) ?? [])
+      foreach (var t in targetsByPath.GetValueOrDefault(result.ProjectPath) ?? [])
       {
         if (result.Success != true)
         {
-          await dispatcher.SendStatusAsync(pn.Id, new TestNodeStatus.BuildFailed(),
+          await dispatcher.SendStatusAsync(t.ProjectNodeId, new TestNodeStatus.BuildFailed(),
               [TestAction.GetBuildErrors, TestAction.Invalidate, TestAction.Debug, TestAction.Run],
               token.OperationId);
 
-          failedProjectIds.Add(pn.Id);
+          failedProjectIds.Add(t.ProjectNodeId);
           if (result.Output?.Diagnostics is { } diags && diags.Length > 0)
           {
-            buildErrorStore.Set(pn.Id, diags);
+            buildErrorStore.Set(t.ProjectNodeId, diags);
           }
         }
         else
         {
-          buildErrorStore.Clear(pn.Id);
+          buildErrorStore.Clear(t.ProjectNodeId);
         }
       }
     }
 
     token.Ct.ThrowIfCancellationRequested();
 
-    var runnable = targets
-        .Where(t => !failedProjectIds.Contains(t.Node.Id))
+    var runnableTargets = targets
+        .Where(t => !failedProjectIds.Contains(t.ProjectNodeId))
         .ToList();
 
-    if (runnable.Count == 0)
+    if (runnableTargets.Count == 0)
     {
       await dispatcher.SendRunnerStatusAsync(BuildIdleStatus(), token.OperationId);
       return new OperationResult(Success: failedProjectIds.Count == 0);
     }
 
     await dispatcher.SendRunnerStatusAsync(BuildLoadingStatus("Discovering", OverallStatus.Discovering), token.OperationId);
-    await Task.WhenAll(runnable.Select(t =>
-        executor.DiscoverProjectAsync(t.Project, t.Node.ParentId ?? nodeId, control, token)));
+    await Task.WhenAll(runnableTargets.Select(t =>
+        registry.Get(t.ProjectNodeId)?.ParentId is { } solutionNodeId
+            ? executor.DiscoverProjectAsync(t.Project, solutionNodeId, control, token)
+            : Task.CompletedTask));
 
     token.Ct.ThrowIfCancellationRequested();
 
-    var totalLeafCount = runnable.Sum(t => registry.GetLeafDescendants(t.Node.Id).Count());
+    var runNodeIds = runnableTargets.ToDictionary(
+        t => t.ProjectNodeId,
+        t => (IReadOnlyCollection<string>)[.. t.Nodes
+            .Select(n => registry.ResolveId(n.Id))
+            .Distinct(StringComparer.Ordinal)]);
 
-    var sharedCounter = new RunProgressCounter(totalLeafCount);
+    var leafIds = runNodeIds.Values
+        .SelectMany(ids => executor.CollectLeaves(ids))
+        .Select(n => n.Id)
+        .ToHashSet(StringComparer.Ordinal);
+
+    var sharedCounter = new RunProgressCounter(leafIds.Count);
+    // One aggregator across projects, so shared ancestors (the Solution) aggregate every project's leaves.
+    var sharedAggregator = new OperationExecutor.ParentStatusAggregator(registry, detailStore, leafIds);
 
     await dispatcher.SendRunnerStatusAsync(new TestRunnerStatus(
         IsLoading: true,
@@ -1017,11 +1005,28 @@ public class TestRunnerService(
         TotalRunning: sharedCounter.TotalTests,
         TotalPassed: 0, TotalFailed: 0, TotalSkipped: 0, TotalCancelled: 0), token.OperationId);
 
-    var runTasks = runnable
-        .Select(t => executor.RunNodeAsync(t.Node.Id, t.Project, control, token, debug, sharedCounter));
-    await Task.WhenAll(runTasks);
+    Task RunTarget(ProjectRunTarget t) =>
+        executor.RunNodesAsync(runNodeIds[t.ProjectNodeId], t.Project, control, token, debug, sharedCounter, sharedAggregator);
+
+    if (debug)
+    {
+      // The editor can attach to only one debug session at a time.
+      foreach (var t in runnableTargets)
+        await RunTarget(t);
+    }
+    else
+    {
+      await Task.WhenAll(runnableTargets.Select(RunTarget));
+    }
 
     token.Ct.ThrowIfCancellationRequested();
+
+    foreach (var requestedId in knownIds)
+    {
+      var runNodeId = registry.ResolveId(requestedId);
+      if (runNodeId != requestedId || !registry.Exists(runNodeId))
+        await ReportOnRequestedIdAsync(requestedId, runNodeId, token.OperationId);
+    }
 
     var (_, passed, failed, skipped, cancelled, inconclusive) = sharedCounter.Snapshot();
     await dispatcher.SendRunnerStatusAsync(new TestRunnerStatus(
@@ -1037,6 +1042,87 @@ public class TestRunnerService(
     return new OperationResult(Success: failed == 0 && failedProjectIds.Count == 0);
   }
 
+  /// <summary>
+  /// Groups the requested nodes by owning project. Unknown ids and nodes without a project
+  /// are skipped, nodes nested under another requested node are dropped (the ancestor
+  /// already covers them) and a Solution node expands to every project beneath it.
+  /// </summary>
+  private async Task<List<ProjectRunTarget>> ResolveRunTargetsAsync(
+      IReadOnlyList<string> nodeIds, CancellationToken ct)
+  {
+    var requested = new List<TestNode>();
+    foreach (var id in nodeIds)
+    {
+      if (registry.Get(registry.ResolveId(id)) is { } node)
+        requested.Add(node);
+      else
+        logger.LogWarning("Skipping unknown node {NodeId}", id);
+    }
+
+    if (requested.Count == 0)
+    {
+      throw new KeyNotFoundException($"Node {string.Join(", ", nodeIds)} not found");
+    }
+
+    var requestedIds = requested.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+    var nodesByProject = new Dictionary<string, List<TestNode>>(StringComparer.Ordinal);
+
+    foreach (var node in requested)
+    {
+      if (HasRequestedAncestor(node, requestedIds)) continue;
+
+      var covered = node.Type is NodeType.Solution
+          ? registry.GetDescendants(node.Id).Where(n => n.Type is NodeType.Project)
+          : [node];
+
+      foreach (var n in covered)
+      {
+        if (n.ProjectId is not { } projectId)
+        {
+          logger.LogWarning("Skipping node {NodeId}: node has no project", n.Id);
+          continue;
+        }
+
+        if (!nodesByProject.TryGetValue(projectId, out var projectNodes))
+        {
+          projectNodes = [];
+          nodesByProject[projectId] = projectNodes;
+        }
+
+        projectNodes.Add(n);
+      }
+    }
+
+    var resolved = await Task.WhenAll(nodesByProject.Select(async kv =>
+        (ProjectNodeId: kv.Key, Nodes: kv.Value, Project: await ResolveProjectAsync(kv.Key, ct))));
+
+    foreach (var missing in resolved.Where(r => r.Project is null))
+    {
+      logger.LogWarning("Skipping project {ProjectId}: project could not be resolved", missing.ProjectNodeId);
+    }
+
+    return [.. resolved
+        .Where(r => r.Project is not null)
+        .Select(r => new ProjectRunTarget(r.ProjectNodeId, r.Project!, r.Nodes))];
+  }
+
+  private bool HasRequestedAncestor(TestNode node, HashSet<string> requestedIds)
+  {
+    var parentId = node.ParentId;
+    while (parentId is not null)
+    {
+      if (requestedIds.Contains(parentId)) return true;
+      parentId = registry.Get(parentId)?.ParentId;
+    }
+
+    return false;
+  }
+
+  private sealed record ProjectRunTarget(
+      string ProjectNodeId,
+      ValidatedDotnetProject Project,
+      IReadOnlyList<TestNode> Nodes);
+
   private async Task<OperationResult> ExecuteSingleProjectAsync(
       string nodeId,
       TestNode node,
@@ -1050,10 +1136,6 @@ public class TestRunnerService(
 
     var project = await ResolveProjectAsync(projectId, token.Ct)
         ?? throw new InvalidOperationException($"Project {projectId} not found");
-
-    var probableSnapshot = node.Type is NodeType.ProbableTest
-        ? (FilePath: node.FilePath, ParentId: node.ParentId, MethodName: node.DisplayName)
-        : default;
 
     await dispatcher.SendRunnerStatusAsync(BuildLoadingStatus("Building", OverallStatus.Building), token.OperationId);
     await dispatcher.SendStatusAsync(projectId, new TestNodeStatus.Building(), operationId: token.OperationId);
@@ -1098,18 +1180,18 @@ public class TestRunnerService(
       await executor.DiscoverProjectAsync(project, solutionNodeId, control, token);
     }
 
-    var runNodeId = ResolveProbableSuccessor(nodeId, probableSnapshot);
+    var runNodeId = registry.ResolveId(node.Id);
 
     await dispatcher.SendRunnerStatusAsync(BuildLoadingStatus(debug ? "Debugging" : "Running", debug ? OverallStatus.Debugging : OverallStatus.Running), token.OperationId);
 
-    var counter = await executor.RunNodeAsync(runNodeId, project, control, token, debug);
+    var counter = await executor.RunNodesAsync([runNodeId], project, control, token, debug);
 
     token.Ct.ThrowIfCancellationRequested();
 
     var (_, passed, failed, skipped, cancelled, inconclusive) = counter.Snapshot();
 
-    if (!registry.Exists(nodeId))
-      await ReportReplacedProbableAsync(nodeId, runNodeId, counter, token.OperationId);
+    if (runNodeId != nodeId || !registry.Exists(runNodeId))
+      await ReportOnRequestedIdAsync(nodeId, runNodeId, token.OperationId);
 
     await dispatcher.SendRunnerStatusAsync(new TestRunnerStatus(
         IsLoading: false, CurrentOperation: null,
@@ -1125,26 +1207,34 @@ public class TestRunnerService(
   }
 
   /// <summary>
-  /// Discovery removes a run ProbableTest and registers the real test under another id, but clients
-  /// such as neotest still wait for a terminal status and results on the id they asked to run.
+  /// Statuses and results go to the node that ran, but clients such as neotest wait for a terminal
+  /// status and results on the id they asked to run: a ProbableTest discovery replaced, or a stale id of one.
   /// </summary>
-  private async Task ReportReplacedProbableAsync(
-      string probableId, string successorId, RunProgressCounter counter, long operationId)
+  private async Task ReportOnRequestedIdAsync(
+      string requestedId, string runNodeId, long operationId)
   {
-    if (successorId == probableId)
+    if (!registry.Exists(runNodeId))
     {
-      await dispatcher.SendStatusAsync(probableId,
+      await dispatcher.SendStatusAsync(requestedId,
           new TestNodeStatus.Faulted("Test was not found in the built assembly"), operationId: operationId);
       return;
     }
 
-    var detail = detailStore.Get(successorId);
+    // Counted from the node's own leaves: a multi-node run's counter covers every requested node.
+    var counter = new RunProgressCounter(0);
+    foreach (var leaf in executor.CollectLeaves([runNodeId]))
+    {
+      if (detailStore.Get(leaf.Id) is { } leafDetail)
+        counter.Record(leafDetail.Outcome);
+    }
+
+    var detail = detailStore.Get(runNodeId);
     if (detail is not null)
-      detailStore.Set(probableId, detail);
+      detailStore.Set(requestedId, detail);
 
     var (_, passed, failed, skipped, _, inconclusive) = counter.Snapshot();
     var durationDisplay = detail?.DurationMs is { } ms ? FormatDuration(ms) : "";
-    await dispatcher.SendStatusAsync(probableId,
+    await dispatcher.SendStatusAsync(requestedId,
         TestStatusPriority.AggregateTerminalStatus(passed, failed, skipped, inconclusive, durationDisplay),
         operationId: operationId);
   }

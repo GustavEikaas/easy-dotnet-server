@@ -11,6 +11,8 @@ public class NodeRegistry
 
   private readonly ConcurrentDictionary<string, TestNodeStatusKind?> _lastStatus = new();
 
+  private readonly ConcurrentDictionary<string, string> _replacedBy = new();
+
   // Parent → child ids. Writes to _nodes, _children, _leafCount and the native id maps happen
   // under _structureLock, which the private helpers below expect to be held.
   private readonly object _structureLock = new();
@@ -41,6 +43,7 @@ public class NodeRegistry
       }
 
       _nodes[node.Id] = node;
+      _replacedBy.TryRemove(node.Id, out _);
 
       if (native is not null)
       {
@@ -49,6 +52,18 @@ public class NodeRegistry
       }
     }
   }
+
+  /// <summary>Remembers the node that replaced a ProbableTest, so clients still holding its id can run it.</summary>
+  public void RecordReplacement(string replacedId, string successorId) =>
+      _replacedBy[replacedId] = successorId;
+
+  /// <summary>Returns the id while it is registered, otherwise the registered node that replaced it, if any.</summary>
+  public string ResolveId(string stableId) =>
+      !_nodes.ContainsKey(stableId)
+      && _replacedBy.TryGetValue(stableId, out var successorId)
+      && _nodes.ContainsKey(successorId)
+          ? successorId
+          : stableId;
 
   /// <summary>
   /// Records the last dispatched status for a node and returns whether it changed.
@@ -120,6 +135,7 @@ public class NodeRegistry
       _stableToNative.Clear();
       _nativeToStable.Clear();
       _lastStatus.Clear();
+      _replacedBy.Clear();
     }
   }
 
