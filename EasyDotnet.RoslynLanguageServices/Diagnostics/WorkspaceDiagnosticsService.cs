@@ -71,7 +71,7 @@ public static class WorkspaceDiagnosticsService
     try
     {
       var diagnostics = await GetProjectDiagnosticsAsync(project, minimumSeverity, cancellationToken);
-      return new ProjectResult(project.Name, await GetProjectDiagnosticsAsync(project, minimumSeverity, cancellationToken));
+      return new ProjectResult(project.Name, diagnostics);
     }
     catch (Exception) when (!cancellationToken.IsCancellationRequested)
     {
