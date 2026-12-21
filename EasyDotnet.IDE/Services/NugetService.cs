@@ -68,7 +68,7 @@ public class NugetService(
       List<string>? sourceNames = null)
       => searchService.GetVersionsAsync(packageId, includePrerelease, cancellationToken, sourceNames);
 
-  public async Task<IReadOnlyList<NuGetVersion>> GetNugetOrgPackageVersionsAsync(
+  public static async Task<IReadOnlyList<NuGetVersion>> GetNugetOrgPackageVersionsAsync(
       string packageId,
       CancellationToken cancellationToken,
       bool includePrerelease = false)

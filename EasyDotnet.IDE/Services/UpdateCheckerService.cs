@@ -12,14 +12,13 @@ using Microsoft.Extensions.Logging;
 namespace EasyDotnet.IDE.Services;
 
 public class UpdateCheckerService(
-  NugetService nugetService,
   INotificationService notificationService,
   ILogger<UpdateCheckerService> logger,
   IAppPathsService appPaths)
 {
   private readonly TimeSpan _updateCheckInterval = TimeSpan.FromHours(6);
   private static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true };
-  private const string PackageId = "EasyDotnet";
+  public const string PackageId = "EasyDotnet";
 
   private string? _cachedUpdateMessage;
   private string? _cachedRoslynUpdateMessage;
@@ -50,7 +49,7 @@ public class UpdateCheckerService(
 
       logger.LogDebug("Checking for updates to {PackageId} (current: {Version})", PackageId, currentVersion);
 
-      var versions = await nugetService.GetNugetOrgPackageVersionsAsync(PackageId, cancellationToken, false);
+      var versions = await NugetService.GetNugetOrgPackageVersionsAsync(PackageId, cancellationToken, false);
 
       var newerVersions = versions
         .Where(x => x.Version > currentVersion)
@@ -117,7 +116,7 @@ public class UpdateCheckerService(
 
       logger.LogDebug("Checking for updates to {PackageId} (current: {Version})", RoslynToolService.PackageId, currentVersion);
 
-      var versions = await nugetService.GetNugetOrgPackageVersionsAsync(RoslynToolService.PackageId, cancellationToken, true);
+      var versions = await NugetService.GetNugetOrgPackageVersionsAsync(RoslynToolService.PackageId, cancellationToken, true);
       var latest = versions.OrderByDescending(x => x).FirstOrDefault();
 
       await SaveLastCheckTimeAsync(appPaths.RoslynUpdateCheckCacheFile, DateTime.UtcNow);
