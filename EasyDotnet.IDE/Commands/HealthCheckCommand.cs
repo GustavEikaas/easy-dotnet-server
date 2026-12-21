@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using EasyDotnet.IDE.Services;
+using EasyDotnet.Services;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -70,6 +72,8 @@ public sealed class HealthCheckCommand : AsyncCommand<HealthCheckCommand.Setting
 
     List<HealthCheckItem> checks =
     [
+      await GetServerVersionCheckAsync(cancellationToken),
+
       dotnet.Version is null
         ? HealthCheckItem.Error("dotnet.version", "dotnet was not found", [dotnet.Error ?? "Install the .NET SDK and ensure dotnet is on PATH"])
         : HealthCheckItem.Ok("dotnet.version", dotnet.Version),
@@ -101,6 +105,25 @@ public sealed class HealthCheckCommand : AsyncCommand<HealthCheckCommand.Setting
     checks.AddRange(GetDebuggerHealthChecks(debugger));
 
     return [.. checks];
+  }
+
+  private static async Task<HealthCheckItem> GetServerVersionCheckAsync(CancellationToken cancellationToken)
+  {
+    var current = Assembly.GetExecutingAssembly().GetName().Version!;
+    try
+    {
+      using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+      timeout.CancelAfter(TimeSpan.FromSeconds(5));
+      var latest = (await NugetService.GetNugetOrgPackageVersionsAsync(UpdateCheckerService.PackageId, timeout.Token)).FirstOrDefault();
+
+      return latest is not null && latest.Version > current
+          ? HealthCheckItem.Warn("easydotnet.version", $"{current.ToString(3)} (newer version available: {latest})", ["Update using: dotnet tool update -g EasyDotnet"])
+          : HealthCheckItem.Ok("easydotnet.version", $"{current.ToString(3)} (latest)");
+    }
+    catch (Exception ex)
+    {
+      return HealthCheckItem.Info("easydotnet.version", $"{current.ToString(3)} (unable to check for updates: {ex.Message})");
+    }
   }
 
   private static void WriteMarkdown(IEnumerable<HealthCheckItem> checks)
@@ -280,6 +303,7 @@ public sealed class HealthCheckCommand : AsyncCommand<HealthCheckCommand.Setting
   private sealed record DebuggerHealthInfo(string Engine, string Source, string? Platform, string? Path, string? Version, string? Error);
   private sealed record HealthCheckItem(string Type, string Name, string Value, string[] Advice)
   {
+    public static HealthCheckItem Info(string name, string value) => new("info", name, value, []);
     public static HealthCheckItem Ok(string name, string value) => new("ok", name, value, []);
     public static HealthCheckItem Warn(string name, string value, string[] advice) => new("warn", name, value, advice);
     public static HealthCheckItem Error(string name, string value, string[] advice) => new("error", name, value, advice);
