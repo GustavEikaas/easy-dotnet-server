@@ -84,6 +84,22 @@ public class UpdateCheckerService(
   {
     try
     {
+      var status = await RoslynToolService.GetStatusAsync(cancellationToken);
+      if (!status.IsInstalled)
+      {
+        logger.LogDebug("Skipping Roslyn tool update check because {PackageId} is not installed", RoslynToolService.PackageId);
+        _cachedRoslynUpdateMessage = null;
+        return;
+      }
+
+      // Local check, so it runs on every startup: not throttled and not dependent on NuGet.org being reachable.
+      if (status.IsBelowRecommended)
+      {
+        logger.LogWarning("{Message}", status.Message);
+        await notificationService.NotifyRoslynUpdateAvailable(status.Version, RoslynToolService.MinimumRecommendedVersion, RoslynToolService.MinimumRecommendedVersion, isBelowRecommended: true);
+        return;
+      }
+
       var lastCheck = await GetLastCheckTimeAsync(appPaths.RoslynUpdateCheckCacheFile);
       if (lastCheck.HasValue && DateTime.UtcNow - lastCheck.Value < _updateCheckInterval)
       {
@@ -93,15 +109,6 @@ public class UpdateCheckerService(
         {
           logger.LogInformation("Cached Roslyn update available: {Message}", _cachedRoslynUpdateMessage);
         }
-        return;
-      }
-
-      var status = await RoslynToolService.GetStatusAsync(cancellationToken);
-      if (!status.IsInstalled)
-      {
-        logger.LogDebug("Skipping Roslyn tool update check because {PackageId} is not installed", RoslynToolService.PackageId);
-        await SaveLastCheckTimeAsync(appPaths.RoslynUpdateCheckCacheFile, DateTime.UtcNow);
-        _cachedRoslynUpdateMessage = null;
         return;
       }
 
@@ -116,22 +123,12 @@ public class UpdateCheckerService(
 
       logger.LogDebug("Checking for updates to {PackageId} (current: {Version})", RoslynToolService.PackageId, currentVersion);
 
-      var versions = await NugetService.GetNugetOrgPackageVersionsAsync(RoslynToolService.PackageId, cancellationToken, true);
+      var versions = await NugetService.GetNugetOrgPackageVersionsAsync(RoslynToolService.PackageId, cancellationToken, includePrerelease: true);
       var latest = versions.OrderByDescending(x => x).FirstOrDefault();
 
       await SaveLastCheckTimeAsync(appPaths.RoslynUpdateCheckCacheFile, DateTime.UtcNow);
 
-      var isBelowRecommended = status.IsBelowRecommended;
-      if (latest is null)
-      {
-        if (isBelowRecommended)
-        {
-          await notificationService.NotifyRoslynUpdateAvailable(status.Version, RoslynToolService.MinimumRecommendedVersion, RoslynToolService.MinimumRecommendedVersion, true);
-        }
-        return;
-      }
-
-      if (latest <= currentVersion && !isBelowRecommended)
+      if (latest is null || latest <= currentVersion)
       {
         logger.LogDebug("No Roslyn tool updates available");
         _cachedRoslynUpdateMessage = null;
@@ -141,7 +138,7 @@ public class UpdateCheckerService(
       _cachedRoslynUpdateMessage = $"{currentVersion} -> {latest}";
       logger.LogInformation("Roslyn tool update available: {Message}", _cachedRoslynUpdateMessage);
 
-      await notificationService.NotifyRoslynUpdateAvailable(status.Version, latest.ToString(), RoslynToolService.MinimumRecommendedVersion, isBelowRecommended);
+      await notificationService.NotifyRoslynUpdateAvailable(status.Version, latest.ToString(), RoslynToolService.MinimumRecommendedVersion, isBelowRecommended: false);
     }
     catch (Exception ex)
     {

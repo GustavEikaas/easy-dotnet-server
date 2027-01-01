@@ -2,6 +2,12 @@
 
 Release notes for the `EasyDotnet` dotnet tool, newest first. Every push to `main` publishes the `<Version>` in `EasyDotnet.IDE/EasyDotnet.IDE.csproj`, so each entry is headed by that version.
 
+## 3.4.50
+
+### Fixed
+
+- `roslyn/update-available` with `isBelowRecommended: true` is now sent on every `initialize` when the installed `roslyn-language-server` is older than `minimumRecommendedVersion`. Before, it was skipped when the 6-hour update-check throttle was active or NuGet.org could not be reached. In this case `availableVersion` is set to `minimumRecommendedVersion`. The optional "newer version available" notification keeps the throttle and always sends `isBelowRecommended: false`.
+
 ## 3.4.49
 
 ### Added
