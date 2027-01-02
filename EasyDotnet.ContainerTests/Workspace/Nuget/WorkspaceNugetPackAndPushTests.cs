@@ -11,7 +11,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Nuget;
 public abstract class WorkspaceNugetPackAndPushTests<TContainer> : WorkspaceNugetTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task PackAndPush_DismissedSourcePicker_DoesNotPushAndReportsNoError()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -25,13 +25,13 @@ public abstract class WorkspaceNugetPackAndPushTests<TContainer> : WorkspaceNuge
     var selection = await ReceiveSelectionAsync(_ => null);
     await pushTask;
 
-    Assert.Equal("Pick NuGet source", selection.Prompt);
-    Assert.Contains(selection.Choices, c => c.Id == "local");
+    await Assert.That(selection.Prompt).IsEqualTo("Pick NuGet source");
+    await Assert.That(selection.Choices).Contains(c => c.Id == "local");
 
-    Assert.Empty(Directory.EnumerateFiles(ws.LocalNugetFeedDir!, "*.nupkg", SearchOption.AllDirectories));
+    await Assert.That(Directory.EnumerateFiles(ws.LocalNugetFeedDir!, "*.nupkg", SearchOption.AllDirectories)).IsEmpty();
   }
 
-  [Fact]
+  [Test]
   public async Task PackAndPush_ToLocalFeed_CopiesNupkgIntoFeed()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -48,12 +48,13 @@ public abstract class WorkspaceNugetPackAndPushTests<TContainer> : WorkspaceNuge
     var pushMessage = await ReceiveDisplayMessageAsync();
     await pushTask;
 
-    Assert.Equal("Pack succeeded.", packMessage);
-    Assert.Contains("Pushed Lib.PushOk.2.0.0.nupkg", pushMessage);
+    await Assert.That(packMessage).IsEqualTo("Pack succeeded.");
+    await Assert.That(pushMessage).Contains("Pushed Lib.PushOk.2.0.0.nupkg");
 
     var pushed = Directory.EnumerateFiles(ws.LocalNugetFeedDir!, "Lib.PushOk*.nupkg", SearchOption.AllDirectories);
-    Assert.NotEmpty(pushed);
+    await Assert.That(pushed).IsNotEmpty();
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceNugetPackAndPushSdk10Linux : WorkspaceNugetPackAndPushTests<Sdk10LinuxContainer>;

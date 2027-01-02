@@ -31,7 +31,7 @@ namespace EasyDotnet.ContainerTests.GlobalJson;
 /// </summary>
 public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinuxContainer>
 {
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonPinningNet8_RunsOnNet8Runtime()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -48,6 +48,6 @@ public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinux
       .WaitAsync(TimeSpan.FromMinutes(2));
 
     // The BuildServer must run on the .NET 8 runtime as required by global.json.
-    Assert.Equal(8, diagnostics.RuntimeVersionMajor);
+    await Assert.That(diagnostics.RuntimeVersionMajor).IsEqualTo(8);
   }
 }

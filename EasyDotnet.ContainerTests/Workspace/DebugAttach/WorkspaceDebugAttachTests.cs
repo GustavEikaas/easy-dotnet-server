@@ -15,7 +15,7 @@ namespace EasyDotnet.ContainerTests.Workspace.DebugAttach;
 public abstract class WorkspaceDebugAttachTests<TContainer> : WorkspaceDebugAttachTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task DebugAttach_WithRunningProcess_ShowsPickerWithProjectNameAndPid()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -31,12 +31,12 @@ public abstract class WorkspaceDebugAttachTests<TContainer> : WorkspaceDebugAtta
     var picker = await ReceivePickerAsync(_ => null);
     await debugAttachTask;
 
-    Assert.Contains(picker.Choices, c => c.Display.Contains("ProjectAlpha"));
+    await Assert.That(picker.Choices).Contains(c => c.Display.Contains("ProjectAlpha"));
 
     await CompleteJobAsync(job);
   }
 
-  [Fact]
+  [Test]
   public async Task DebugAttach_AfterProcessExits_DisplaysError()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -52,9 +52,10 @@ public abstract class WorkspaceDebugAttachTests<TContainer> : WorkspaceDebugAtta
     var picker = await DebugAttachUntilProjectAbsentAsync("ProjectAlpha");
 
     if (picker is not null)
-      Assert.DoesNotContain(picker.Choices, c => c.Display.Contains("ProjectAlpha"));
+      await Assert.That(picker.Choices).DoesNotContain(c => c.Display.Contains("ProjectAlpha"));
 
     await CompleteJobAsync(job);
   }
 }
+[InheritsTests]
 public sealed class WorkspaceDebugAttachSdk10Linux : WorkspaceDebugAttachTests<Sdk10LinuxContainer>;

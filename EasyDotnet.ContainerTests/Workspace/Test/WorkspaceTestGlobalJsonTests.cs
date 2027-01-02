@@ -18,7 +18,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Test;
 public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Test_WithVsTestProject_NoGlobalJson_UsesFrameworkFlag()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -32,17 +32,17 @@ public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTe
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
     var args = job.Command.Arguments;
-    Assert.Equal("test", args[0]);
-    Assert.DoesNotContain("--project", args);
-    Assert.Contains(args, a => a.Contains("TestAlpha.csproj"));
-    Assert.Contains("--framework", args);
-    Assert.Contains("--no-restore", args);
-    Assert.Contains("--no-build", args);
+    await Assert.That(args[0]).IsEqualTo("test");
+    await Assert.That(args).DoesNotContain("--project");
+    await Assert.That(args).Contains(a => a.Contains("TestAlpha.csproj"));
+    await Assert.That(args).Contains("--framework");
+    await Assert.That(args).Contains("--no-restore");
+    await Assert.That(args).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task Test_WithMtpRunnerGlobalJson_UsesProjectFlag()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -57,20 +57,19 @@ public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTe
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
     var args = job.Command.Arguments;
-    Assert.Equal("test", args[0]);
-    Assert.Contains("--project", args);
+    await Assert.That(args[0]).IsEqualTo("test");
+    await Assert.That(args).Contains("--project");
     var projectFlagIndex = args.IndexOf("--project");
-    Assert.True(projectFlagIndex >= 0 && projectFlagIndex + 1 < args.Count,
-      "Expected --project flag followed by path");
-    Assert.Contains("TestAlpha.csproj", args[projectFlagIndex + 1]);
-    Assert.DoesNotContain("--framework", args);
-    Assert.Contains("--no-restore", args);
-    Assert.Contains("--no-build", args);
+    await Assert.That(projectFlagIndex >= 0 && projectFlagIndex + 1 < args.Count).IsTrue().Because("Expected --project flag followed by path");
+    await Assert.That(args[projectFlagIndex + 1]).Contains("TestAlpha.csproj");
+    await Assert.That(args).DoesNotContain("--framework");
+    await Assert.That(args).Contains("--no-restore");
+    await Assert.That(args).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task Test_Solution_WithoutMtpRunner_UsesPositionalSolutionArg()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -83,16 +82,16 @@ public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTe
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
     var args = job.Command.Arguments;
-    Assert.Equal("test", args[0]);
-    Assert.DoesNotContain("--solution", args);
-    Assert.Contains(args, a => a.EndsWith(".slnx"));
-    Assert.Contains("--no-restore", args);
-    Assert.Contains("--no-build", args);
+    await Assert.That(args[0]).IsEqualTo("test");
+    await Assert.That(args).DoesNotContain("--solution");
+    await Assert.That(args).Contains(a => a.EndsWith(".slnx"));
+    await Assert.That(args).Contains("--no-restore");
+    await Assert.That(args).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task Test_Solution_WithMtpRunnerGlobalJson_UsesSolutionFlag()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -106,19 +105,18 @@ public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTe
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
     var args = job.Command.Arguments;
-    Assert.Equal("test", args[0]);
-    Assert.Contains("--solution", args);
+    await Assert.That(args[0]).IsEqualTo("test");
+    await Assert.That(args).Contains("--solution");
     var solutionFlagIndex = args.IndexOf("--solution");
-    Assert.True(solutionFlagIndex >= 0 && solutionFlagIndex + 1 < args.Count,
-      "Expected --solution flag followed by path");
-    Assert.Contains(".slnx", args[solutionFlagIndex + 1]);
-    Assert.Contains("--no-restore", args);
-    Assert.Contains("--no-build", args);
+    await Assert.That(solutionFlagIndex >= 0 && solutionFlagIndex + 1 < args.Count).IsTrue().Because("Expected --solution flag followed by path");
+    await Assert.That(args[solutionFlagIndex + 1]).Contains(".slnx");
+    await Assert.That(args).Contains("--no-restore");
+    await Assert.That(args).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task Test_WithTestArgs_AppendedToSolutionTestCommand()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -133,8 +131,9 @@ public abstract class WorkspaceTestGlobalJsonTests<TContainer> : WorkspaceTestTe
 
     var noBuildIndex = job.Command.Arguments.IndexOf("--no-build");
     var filterIndex = CommandArguments.IndexOfSequence(job.Command.Arguments, "--filter", "Category=Integration");
-    Assert.True(filterIndex > noBuildIndex, "testArgs must follow --no-build");
+    await Assert.That(filterIndex > noBuildIndex).IsTrue().Because("testArgs must follow --no-build");
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceTestGlobalJsonSdk10Linux : WorkspaceTestGlobalJsonTests<Sdk10LinuxContainer>;

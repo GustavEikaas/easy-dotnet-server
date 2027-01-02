@@ -103,12 +103,11 @@ A wrapper executable that sits around the user's running process to reuse extern
 - **Microsoft NuGet packages** (e.g. `NuGet.ProjectModel`) — for NuGet/package-related features
 - **`EasyDotnet.BuildServer`** — for anything requiring MSBuild APIs
 - **Microsoft.CodeAnalysis** (Roslyn) — code analysis
-- **xUnit** — integration testing
-- **TUnit** — unit testing
+- **TUnit** — unit and integration testing (Microsoft.Testing.Platform; `global.json` opts `dotnet test` into it)
 
 **Test:**
 ```bash
-dotnet test ./EasyDotnet.slnx
+dotnet test --solution ./EasyDotnet.slnx
 ```
 
 ---

@@ -15,7 +15,7 @@ public sealed class FutdTests
         new RestoreRequest([projectPath]));
     await foreach (var r in stream)
     {
-      Assert.True(r.Success, $"restore failed: {r.ErrorMessage} {(r.Output is null ? "" : string.Join("; ", r.Output.Diagnostics.Select(d => d.Message)))}");
+      await Assert.That(r.Success).IsTrue().Because($"restore failed: {r.ErrorMessage} {(r.Output is null ? "" : string.Join("; ", r.Output.Diagnostics.Select(d => d.Message)))}");
     }
   }
 
@@ -40,8 +40,8 @@ public sealed class FutdTests
       => finished.Success == true
          && finished.Output?.Diagnostics.Any(d => d.Code == "ED-FUTD") == true;
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task Second_Build_Is_Futd(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -51,16 +51,16 @@ public sealed class FutdTests
     await RestoreAsync(h.Server, csproj);
 
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success, $"first build failed: {first.ErrorMessage}");
-    Assert.False(IsFutdHit(first), "first build must not be FUTD");
+    await Assert.That(first.Success).IsTrue().Because($"first build failed: {first.ErrorMessage}");
+    await Assert.That(IsFutdHit(first)).IsFalse().Because("first build must not be FUTD");
 
     var second = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(second.Success, $"second build failed: {second.ErrorMessage}");
-    Assert.True(IsFutdHit(second), $"second build should be FUTD; got duration={second.Output?.Duration}, diags={string.Join(";", second.Output?.Diagnostics.Select(d => $"{d.Code}:{d.Message}") ?? [])}");
+    await Assert.That(second.Success).IsTrue().Because($"second build failed: {second.ErrorMessage}");
+    await Assert.That(IsFutdHit(second)).IsTrue().Because($"second build should be FUTD; got duration={second.Output?.Duration}, diags={string.Join(";", second.Output?.Diagnostics.Select(d => $"{d.Code}:{d.Message}") ?? [])}");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task Touching_Source_Triggers_Real_Build(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -70,17 +70,17 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     File.SetLastWriteTimeUtc(Path.Combine(projDir, "Class1.cs"), DateTime.UtcNow.AddMinutes(1));
 
     var third = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(third.Success);
-    Assert.False(IsFutdHit(third), "build after source touch must not be FUTD");
+    await Assert.That(third.Success).IsTrue();
+    await Assert.That(IsFutdHit(third)).IsFalse().Because("build after source touch must not be FUTD");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task Deleting_Source_Triggers_Real_Build(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -90,17 +90,17 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     File.Delete(Path.Combine(projDir, "Class1.cs"));
 
     var third = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(third.Success);
-    Assert.False(IsFutdHit(third), "build after source deletion must not be FUTD");
+    await Assert.That(third.Success).IsTrue();
+    await Assert.That(IsFutdHit(third)).IsFalse().Because("build after source deletion must not be FUTD");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task DesignTime_UpToDateCheckInput_Triggers_Real_Build(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -123,21 +123,21 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var second = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(second.Success);
-    Assert.True(IsFutdHit(second));
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsTrue();
 
     File.SetLastWriteTimeUtc(input, DateTime.UtcNow.AddMinutes(1));
 
     var third = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(third.Success);
-    Assert.False(IsFutdHit(third), "build after design-time UpToDateCheckInput touch must not be FUTD");
+    await Assert.That(third.Success).IsTrue();
+    await Assert.That(IsFutdHit(third)).IsFalse().Because("build after design-time UpToDateCheckInput touch must not be FUTD");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task CopyToOutputDirectory_Destination_Missing_Triggers_Real_Build(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -157,24 +157,24 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var copied = Path.Combine(projDir, "bin", "Debug", "net8.0", "assets", "data.txt");
-    Assert.True(File.Exists(copied), $"expected build to copy {copied}");
+    await Assert.That(File.Exists(copied)).IsTrue().Because($"expected build to copy {copied}");
 
     var second = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(second.Success);
-    Assert.True(IsFutdHit(second));
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsTrue();
 
     File.Delete(copied);
 
     var third = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(third.Success);
-    Assert.False(IsFutdHit(third), "build after CopyToOutputDirectory destination deletion must not be FUTD");
+    await Assert.That(third.Success).IsTrue();
+    await Assert.That(IsFutdHit(third)).IsFalse().Because("build after CopyToOutputDirectory destination deletion must not be FUTD");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task Missing_Built_Output_Collection_Declines_Futd(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -195,15 +195,15 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var second = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(second.Success);
-    Assert.False(IsFutdHit(second), "FUTD must be declined when built-output collection is unavailable");
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsFalse().Because("FUTD must be declined when built-output collection is unavailable");
   }
 
-  [Theory]
-  [MemberData(nameof(FutdTargets))]
+  [Test]
+  [MethodDataSource(nameof(FutdTargets))]
   public async Task ProjectReference_Without_Reference_Collection_Declines_Futd(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -234,16 +234,16 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, app);
     var first = Finished(await BuildAsync(h.Server, app, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var second = Finished(await BuildAsync(h.Server, app, "net8.0"));
-    Assert.True(second.Success);
-    Assert.False(IsFutdHit(second), "FUTD must be declined for ProjectReference without resolved reference collection");
-    Assert.True(File.Exists(library));
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsFalse().Because("FUTD must be declined for ProjectReference without resolved reference collection");
+    await Assert.That(File.Exists(library)).IsTrue();
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task DisableFastUpToDateCheck_Opts_Out(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -253,15 +253,15 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var second = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(second.Success);
-    Assert.False(IsFutdHit(second), "FUTD must be disabled by DisableFastUpToDateCheck=true");
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsFalse().Because("FUTD must be disabled by DisableFastUpToDateCheck=true");
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Missing_TargetFramework_Skips_Futd(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -270,7 +270,7 @@ public sealed class FutdTests
 
     await RestoreAsync(h.Server, csproj);
     var first = Finished(await BuildAsync(h.Server, csproj, "net8.0"));
-    Assert.True(first.Success);
+    await Assert.That(first.Success).IsTrue();
 
     var stream = await h.Server.Rpc.InvokeWithParameterObjectAsync<IAsyncEnumerable<BatchBuildResult>>(
         "projects/batchBuild",
@@ -283,7 +283,7 @@ public sealed class FutdTests
     await foreach (var r in stream) { results.Add(r); }
     var second = Finished(results);
 
-    Assert.True(second.Success);
-    Assert.False(IsFutdHit(second), "FUTD must be skipped when TargetFramework is not set");
+    await Assert.That(second.Success).IsTrue();
+    await Assert.That(IsFutdHit(second)).IsFalse().Because("FUTD must be skipped when TargetFramework is not set");
   }
 }

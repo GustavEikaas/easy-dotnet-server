@@ -26,7 +26,7 @@ public abstract class RazorWorkspaceDiagnosticsTests<TContainer> : ContainerTest
 {
   private const string ProjectName = "BlazorLib";
 
-  [Fact]
+  [Test]
   public async Task WorkspaceDiagnostics_RazorCodeBehind_SeesGeneratedComponent()
   {
     using var ws = CreateRazorWorkspace();
@@ -35,10 +35,10 @@ public abstract class RazorWorkspaceDiagnosticsTests<TContainer> : ContainerTest
 
     var diagnostics = await GetWorkspaceDiagnosticsAsync(ws.SolutionPath!);
 
-    Assert.Empty(diagnostics.Select(Format));
+    await Assert.That(diagnostics.Select(Format)).IsEmpty();
   }
 
-  [Fact]
+  [Test]
   public async Task WorkspaceDiagnostics_RazorProjectWithRealError_ReportsOnlyThatError()
   {
     using var ws = CreateRazorWorkspace();
@@ -55,9 +55,9 @@ public abstract class RazorWorkspaceDiagnosticsTests<TContainer> : ContainerTest
 
     var diagnostics = await GetWorkspaceDiagnosticsAsync(ws.SolutionPath!);
 
-    var error = Assert.Single(diagnostics, d => d.Severity == 1);
-    Assert.Equal("CS0103", error.Code);
-    Assert.EndsWith("Broken.cs", error.FilePath);
+    var error = await Assert.That(diagnostics).HasSingleItem(d => d.Severity == 1);
+    await Assert.That(error.Code).IsEqualTo("CS0103");
+    await Assert.That(error.FilePath).EndsWith("Broken.cs");
   }
 
   private static TempWorkspace CreateRazorWorkspace()
@@ -134,7 +134,7 @@ public abstract class RazorWorkspaceDiagnosticsTests<TContainer> : ContainerTest
   private async Task RestoreAsync(TempWorkspace ws)
   {
     var result = await Container.ExecAsync(["dotnet", "restore", ws.SolutionPath!]);
-    Assert.True(result.ExitCode == 0, $"dotnet restore failed:\n{result.Stdout}\n{result.Stderr}");
+    await Assert.That(result.ExitCode == 0).IsTrue().Because($"dotnet restore failed:\n{result.Stdout}\n{result.Stderr}");
   }
 
   private async Task<List<DiagnosticMessage>> GetWorkspaceDiagnosticsAsync(string targetPath)
@@ -156,6 +156,8 @@ public abstract class RazorWorkspaceDiagnosticsTests<TContainer> : ContainerTest
     $"{Path.GetFileName(d.FilePath)}:{d.Range.Start.Line + 1} {d.Code}: {d.Message}";
 }
 
+[InheritsTests]
 public sealed class RazorWorkspaceDiagnosticsSdk10Tests : RazorWorkspaceDiagnosticsTests<Sdk10LinuxContainer>;
 
+[InheritsTests]
 public sealed class RazorWorkspaceDiagnosticsSdk10Band3Tests : RazorWorkspaceDiagnosticsTests<Sdk10Band3LinuxContainer>;

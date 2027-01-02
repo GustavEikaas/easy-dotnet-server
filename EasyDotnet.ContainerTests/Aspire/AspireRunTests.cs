@@ -14,7 +14,7 @@ namespace EasyDotnet.ContainerTests.Aspire;
 public abstract class AspireRunTests<TContainer> : AspireRunTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Run_AspireHost_LaunchesAppHostWithDebugSessionEnvironment()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -28,29 +28,29 @@ public abstract class AspireRunTests<TContainer> : AspireRunTestBase<TContainer>
     var job = await ReceiveRunCommandAsync();
 
     var env = job.Command.EnvironmentVariables;
-    Assert.Contains("DEBUG_SESSION_PORT", env.Keys);
-    Assert.Contains("DEBUG_SESSION_TOKEN", env.Keys);
-    Assert.Contains("DEBUG_SESSION_SERVER_CERTIFICATE", env.Keys);
-    Assert.Contains("DEBUG_SESSION_INFO", env.Keys);
+    await Assert.That(env.Keys).Contains("DEBUG_SESSION_PORT");
+    await Assert.That(env.Keys).Contains("DEBUG_SESSION_TOKEN");
+    await Assert.That(env.Keys).Contains("DEBUG_SESSION_SERVER_CERTIFICATE");
+    await Assert.That(env.Keys).Contains("DEBUG_SESSION_INFO");
 
     // host:port form (e.g. "localhost:36593"), required by Aspire's dashboard env handler.
     var sessionEndpoint = env["DEBUG_SESSION_PORT"].Split(':');
-    Assert.Equal("localhost", sessionEndpoint[0]);
-    Assert.True(sessionEndpoint.Length == 2 && int.TryParse(sessionEndpoint[1], out var port) && port > 0,
-      $"DEBUG_SESSION_PORT should be 'localhost:<port>', was '{env["DEBUG_SESSION_PORT"]}'");
-    Assert.NotEmpty(env["DEBUG_SESSION_TOKEN"]);
+    await Assert.That(sessionEndpoint[0]).IsEqualTo("localhost");
+    await Assert.That(sessionEndpoint.Length == 2 && int.TryParse(sessionEndpoint[1], out var port) && port > 0).IsTrue().Because($"DEBUG_SESSION_PORT should be 'localhost:<port>', was '{env["DEBUG_SESSION_PORT"]}'");
+    await Assert.That(env["DEBUG_SESSION_TOKEN"]).IsNotEmpty();
 
     // Cert is base64-encoded DER (matches the reference extension's x509.raw form).
     var certBytes = Convert.FromBase64String(env["DEBUG_SESSION_SERVER_CERTIFICATE"]);
-    Assert.NotEmpty(certBytes);
+    await Assert.That(certBytes).IsNotEmpty();
 
     // /info negotiates the baseline protocol and the project launch configuration.
-    Assert.Contains("2024-03-03", env["DEBUG_SESSION_INFO"]);
-    Assert.Contains("project", env["DEBUG_SESSION_INFO"]);
+    await Assert.That(env["DEBUG_SESSION_INFO"]).Contains("2024-03-03");
+    await Assert.That(env["DEBUG_SESSION_INFO"]).Contains("project");
 
     // The launch targets the AppHost project.
-    Assert.Contains("MyAppHost", job.Command.WorkingDirectory);
+    await Assert.That(job.Command.WorkingDirectory).Contains("MyAppHost");
   }
 }
 
+[InheritsTests]
 public sealed class AspireRunSdk10Linux : AspireRunTests<Sdk10LinuxContainer>;

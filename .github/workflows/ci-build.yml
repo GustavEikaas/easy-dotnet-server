@@ -54,11 +54,11 @@ jobs:
       matrix:
         include:
           - shard: workspace-run
-            filter: FullyQualifiedName~EasyDotnet.ContainerTests.Workspace.Run.
+            filter: /*/EasyDotnet.ContainerTests.Workspace.Run/**
           - shard: testrunner
-            filter: FullyQualifiedName~EasyDotnet.ContainerTests.TestRunner.
+            filter: /*/EasyDotnet.ContainerTests.TestRunner/**
           - shard: other
-            filter: FullyQualifiedName!~EasyDotnet.ContainerTests.Workspace.Run.&FullyQualifiedName!~EasyDotnet.ContainerTests.TestRunner.
+            filter: /*/(!EasyDotnet.ContainerTests.Workspace.Run)&(!EasyDotnet.ContainerTests.TestRunner)/**
 
     steps:
       - name: Checkout repo
@@ -75,4 +75,4 @@ jobs:
         run: dotnet restore ./EasyDotnet.slnx
 
       - name: ContainerTests
-        run: dotnet test EasyDotnet.ContainerTests --filter "${{ matrix.filter }}"
+        run: dotnet test --project EasyDotnet.ContainerTests --treenode-filter "${{ matrix.filter }}"

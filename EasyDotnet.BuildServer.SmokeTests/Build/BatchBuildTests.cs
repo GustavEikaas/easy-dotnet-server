@@ -14,12 +14,12 @@ public sealed class BatchBuildTests
         new RestoreRequest([projectPath]));
     await foreach (var r in stream)
     {
-      Assert.True(r.Success, $"restore failed: {r.ErrorMessage}");
+      await Assert.That(r.Success).IsTrue().Because($"restore failed: {r.ErrorMessage}");
     }
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Build_Does_Not_Leak_TargetFramework_To_References_With_SkipGetTargetFrameworkProperties(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -69,6 +69,6 @@ public sealed class BatchBuildTests
 
     var finished = results.Single(r => r.Kind == BatchBuildResultKind.Finished);
     var diagnostics = string.Join("; ", finished.Output?.Diagnostics.Select(d => d.Message) ?? []);
-    Assert.True(finished.Success, $"build failed: {finished.ErrorMessage} {diagnostics}");
+    await Assert.That(finished.Success).IsTrue().Because($"build failed: {finished.ErrorMessage} {diagnostics}");
   }
 }

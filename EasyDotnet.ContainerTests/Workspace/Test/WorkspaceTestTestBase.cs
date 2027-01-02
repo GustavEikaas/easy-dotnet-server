@@ -3,7 +3,6 @@ using System.Threading.Channels;
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.IDE.Models.Client;
 using StreamJsonRpc;
-using Xunit.Sdk;
 
 namespace EasyDotnet.ContainerTests.Workspace.Test;
 

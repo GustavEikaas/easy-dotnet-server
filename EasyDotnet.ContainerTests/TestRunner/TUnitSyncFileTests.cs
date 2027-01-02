@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.TestRunner.Fixtures;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.TestRunner;
 
@@ -13,7 +14,7 @@ namespace EasyDotnet.ContainerTests.TestRunner;
 public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task SyncFile_AfterInsertingLeadingBlankLines_UpdatesClassAndMethodPositions()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -25,31 +26,31 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     await InitializeTestRunnerAsync(fixture);
 
     var locPath = Path.Combine(fixture.ProjectDir, "Loc.cs");
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "C");
-    var method = Assert.Single(NodesOfType(NodeTypeNames.TestMethod), n => n.DisplayName == "M");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "C");
+    var method = await Assert.That(NodesOfType(NodeTypeNames.TestMethod)).HasSingleItem(n => n.DisplayName == "M");
 
-    Assert.Equal(TestFixtures.TUnitLocationLines.ClassSignature, testClass.SignatureLine);
-    Assert.Equal(TestFixtures.TUnitLocationLines.MethodSignature, method.SignatureLine);
+    await Assert.That(testClass.SignatureLine).IsEqualTo(TestFixtures.TUnitLocationLines.ClassSignature);
+    await Assert.That(method.SignatureLine).IsEqualTo(TestFixtures.TUnitLocationLines.MethodSignature);
 
     const int shift = 3;
     var shifted = string.Concat(Enumerable.Repeat("\n", shift)) + TestFixtures.TUnitLocationMarker;
 
     var result = await Container.Rpc.TestRunnerSyncFileAsync(locPath, shifted, version: 7);
 
-    Assert.Equal(7, result.Version);
+    await Assert.That(result.Version).IsEqualTo(7);
 
-    var classUpdate = Assert.Single(result.Updates, u => u.Id == testClass.Id);
-    Assert.Equal(TestFixtures.TUnitLocationLines.ClassSignature + shift, classUpdate.SignatureLine);
-    Assert.Equal(TestFixtures.TUnitLocationLines.ClassBodyStart + shift, classUpdate.BodyStartLine);
-    Assert.Equal(TestFixtures.TUnitLocationLines.ClassEnd + shift, classUpdate.EndLine);
+    var classUpdate = await Assert.That(result.Updates).HasSingleItem(u => u.Id == testClass.Id);
+    await Assert.That(classUpdate.SignatureLine).IsEqualTo(TestFixtures.TUnitLocationLines.ClassSignature + shift);
+    await Assert.That(classUpdate.BodyStartLine).IsEqualTo(TestFixtures.TUnitLocationLines.ClassBodyStart + shift);
+    await Assert.That(classUpdate.EndLine).IsEqualTo(TestFixtures.TUnitLocationLines.ClassEnd + shift);
 
-    var methodUpdate = Assert.Single(result.Updates, u => u.Id == method.Id);
-    Assert.Equal(TestFixtures.TUnitLocationLines.MethodSignature + shift, methodUpdate.SignatureLine);
-    Assert.Equal(TestFixtures.TUnitLocationLines.MethodBodyStart + shift, methodUpdate.BodyStartLine);
-    Assert.Equal(TestFixtures.TUnitLocationLines.MethodEnd + shift, methodUpdate.EndLine);
+    var methodUpdate = await Assert.That(result.Updates).HasSingleItem(u => u.Id == method.Id);
+    await Assert.That(methodUpdate.SignatureLine).IsEqualTo(TestFixtures.TUnitLocationLines.MethodSignature + shift);
+    await Assert.That(methodUpdate.BodyStartLine).IsEqualTo(TestFixtures.TUnitLocationLines.MethodBodyStart + shift);
+    await Assert.That(methodUpdate.EndLine).IsEqualTo(TestFixtures.TUnitLocationLines.MethodEnd + shift);
   }
 
-  [Fact]
+  [Test]
   public async Task SyncFile_TracksSubcasesUnderTheoryGroup_WhenParameterisedMethodMoves()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -61,33 +62,33 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     await InitializeTestRunnerAsync(fixture);
 
     var rowsPath = Path.Combine(fixture.ProjectDir, "Rows.cs");
-    var theoryGroup = Assert.Single(NodesOfType(NodeTypeNames.TheoryGroup), n => n.DisplayName == "M");
+    var theoryGroup = await Assert.That(NodesOfType(NodeTypeNames.TheoryGroup)).HasSingleItem(n => n.DisplayName == "M");
     var subcases = Children(theoryGroup.Id)
       .Where(n => n.Type.Type == NodeTypeNames.Subcase)
       .ToList();
-    Assert.NotEmpty(subcases);
+    await Assert.That(subcases).IsNotEmpty();
 
     var originalMethodSig = theoryGroup.SignatureLine
-      ?? throw new Xunit.Sdk.XunitException("Expected TheoryGroup to have a signature line after discovery.");
+      ?? throw new AssertionException("Expected TheoryGroup to have a signature line after discovery.");
 
     const int shift = 5;
     var shifted = string.Concat(Enumerable.Repeat("\n", shift)) + TestFixtures.TUnitParameterized;
 
     var result = await Container.Rpc.TestRunnerSyncFileAsync(rowsPath, shifted, version: 42);
 
-    Assert.Equal(42, result.Version);
+    await Assert.That(result.Version).IsEqualTo(42);
 
-    var groupUpdate = Assert.Single(result.Updates, u => u.Id == theoryGroup.Id);
-    Assert.Equal(originalMethodSig + shift, groupUpdate.SignatureLine);
+    var groupUpdate = await Assert.That(result.Updates).HasSingleItem(u => u.Id == theoryGroup.Id);
+    await Assert.That(groupUpdate.SignatureLine).IsEqualTo(originalMethodSig + shift);
 
     foreach (var subcase in subcases)
     {
-      var subcaseUpdate = Assert.Single(result.Updates, u => u.Id == subcase.Id);
-      Assert.Equal(originalMethodSig + shift, subcaseUpdate.SignatureLine);
+      var subcaseUpdate = await Assert.That(result.Updates).HasSingleItem(u => u.Id == subcase.Id);
+      await Assert.That(subcaseUpdate.SignatureLine).IsEqualTo(originalMethodSig + shift);
     }
   }
 
-  [Fact]
+  [Test]
   public async Task SyncFile_AfterRemovingOneMethod_DoesNotEmitUpdateForGoneNode()
   {
     const string twoMethods = """
@@ -121,17 +122,17 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
 
     await InitializeTestRunnerAsync(fixture);
 
-    var m = Assert.Single(NodesOfType(NodeTypeNames.TestMethod), n => n.DisplayName == "M");
-    var n = Assert.Single(NodesOfType(NodeTypeNames.TestMethod), x => x.DisplayName == "N");
+    var m = await Assert.That(NodesOfType(NodeTypeNames.TestMethod)).HasSingleItem(n => n.DisplayName == "M");
+    var n = await Assert.That(NodesOfType(NodeTypeNames.TestMethod)).HasSingleItem(x => x.DisplayName == "N");
 
     var path = Path.Combine(fixture.ProjectDir, "Two.cs");
     var result = await Container.Rpc.TestRunnerSyncFileAsync(path, onlyM, version: 1);
 
-    Assert.Contains(result.Updates, u => u.Id == m.Id);
-    Assert.DoesNotContain(result.Updates, u => u.Id == n.Id);
+    await Assert.That(result.Updates).Contains(u => u.Id == m.Id);
+    await Assert.That(result.Updates).DoesNotContain(u => u.Id == n.Id);
   }
 
-  [Fact]
+  [Test]
   public async Task SyncFile_WhenFileGainsNewTestMethod_SurfacesItAsProbableTest()
   {
     const string original = """
@@ -168,16 +169,15 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     var path = Path.Combine(fixture.ProjectDir, "New.cs");
     var result = await Container.Rpc.TestRunnerSyncFileAsync(path, withAddedTest, version: 1);
 
-    Assert.Contains(result.Updates, u => u.Id.Contains("JustWrittenByUser"));
+    await Assert.That(result.Updates).Contains(u => u.Id.Contains("JustWrittenByUser"));
 
-    var probableNode = Assert.Single(NodesOfType(NodeTypeNames.ProbableTest),
-        n => n.DisplayName == "JustWrittenByUser");
-    Assert.Equal(NodeTypeNames.ProbableTest, probableNode.Type.Type);
-    Assert.Contains("Run", probableNode.AvailableActions ?? []);
-    Assert.Contains("Debug", probableNode.AvailableActions ?? []);
+    var probableNode = await Assert.That(NodesOfType(NodeTypeNames.ProbableTest)).HasSingleItem(n => n.DisplayName == "JustWrittenByUser");
+    await Assert.That(probableNode.Type.Type).IsEqualTo(NodeTypeNames.ProbableTest);
+    await Assert.That(probableNode.AvailableActions ?? []).Contains("Run");
+    await Assert.That(probableNode.AvailableActions ?? []).Contains("Debug");
   }
 
-  [Fact]
+  [Test]
   public async Task SyncFile_RunningProbableTest_ReportsOutcomeOnReconciledNode()
   {
     const string original = """
@@ -214,8 +214,7 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     var path = Path.Combine(fixture.ProjectDir, "Run.cs");
     await Container.Rpc.TestRunnerSyncFileAsync(path, withAddedTest, version: 1);
 
-    var probable = Assert.Single(NodesOfType(NodeTypeNames.ProbableTest),
-      n => n.DisplayName == "JustWrittenByUser");
+    var probable = await Assert.That(NodesOfType(NodeTypeNames.ProbableTest)).HasSingleItem(n => n.DisplayName == "JustWrittenByUser");
 
     await File.WriteAllTextAsync(path, withAddedTest);
 
@@ -226,18 +225,16 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     var reconciled = NodesOfType(NodeTypeNames.TestMethod)
       .Concat(NodesOfType(NodeTypeNames.TheoryGroup))
       .SingleOrDefault(n => n.DisplayName == "JustWrittenByUser");
-    Assert.NotNull(reconciled);
+    await Assert.That(reconciled).IsNotNull();
 
     // Regression guard: the first run must actually dispatch and report a terminal
     // status on the reconciled node. Before the fix, no status ever landed because
     // RunNodesAsync was called with the stale probable id.
-    Assert.True(
-      LastStatusKind.TryGetValue(reconciled!.Id, out var kind)
-        && kind is "Passed" or "Failed" or "Skipped",
-      $"Expected a terminal status on {reconciled.Id}, got {(kind ?? "<none>")}.");
+    await Assert.That(LastStatusKind.TryGetValue(reconciled!.Id, out var kind)
+        && kind is "Passed" or "Failed" or "Skipped").IsTrue().Because($"Expected a terminal status on {reconciled.Id}, got {(kind ?? "<none>")}.");
   }
 
-  [Fact]
+  [Test]
   public async Task SyncFile_RunningProbableTestWithOtherNodes_ReportsOutcomeOnRequestedId()
   {
     const string original = """
@@ -274,19 +271,17 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
     var path = Path.Combine(fixture.ProjectDir, "Run.cs");
     await Container.Rpc.TestRunnerSyncFileAsync(path, withAddedTest, version: 1);
 
-    var probable = Assert.Single(NodesOfType(NodeTypeNames.ProbableTest),
-      n => n.DisplayName == "JustWrittenByUser");
-    var existing = Assert.Single(NodesOfType(NodeTypeNames.TestMethod), n => n.DisplayName == "M");
+    var probable = await Assert.That(NodesOfType(NodeTypeNames.ProbableTest)).HasSingleItem(n => n.DisplayName == "JustWrittenByUser");
+    var existing = await Assert.That(NodesOfType(NodeTypeNames.TestMethod)).HasSingleItem(n => n.DisplayName == "M");
 
     await File.WriteAllTextAsync(path, withAddedTest);
 
     // Two ids take the multi-node path; clients such as neotest wait on the probable id they asked to run.
     await Container.Rpc.TestRunnerRunManyAsync([probable.Id, existing.Id]);
 
-    Assert.True(
-      LastStatusKind.TryGetValue(probable.Id, out var kind) && kind is "Passed" or "Failed" or "Skipped",
-      $"Expected a terminal status on requested id {probable.Id}, got {(kind ?? "<none>")}.");
+    await Assert.That(LastStatusKind.TryGetValue(probable.Id, out var kind) && kind is "Passed" or "Failed" or "Skipped").IsTrue().Because($"Expected a terminal status on requested id {probable.Id}, got {(kind ?? "<none>")}.");
   }
 }
 
+[InheritsTests]
 public sealed class TUnitSyncFileSdk10Linux : TUnitSyncFileTests<Sdk10LinuxContainer>;

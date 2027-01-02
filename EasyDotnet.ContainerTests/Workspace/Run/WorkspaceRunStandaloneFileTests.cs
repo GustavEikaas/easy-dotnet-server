@@ -11,7 +11,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Run;
 public abstract class WorkspaceRunStandaloneFileTests<TContainer> : WorkspaceRunTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Run_WithStandaloneFileOutsideProject_IncludesFileOptionAlongsideRunnableProjects()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -28,22 +28,25 @@ public abstract class WorkspaceRunStandaloneFileTests<TContainer> : WorkspaceRun
     var selection = await ReceiveSelectionAsync(_ => null);
     await runTask;
 
-    Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectAlpha"));
-    Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectBeta"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("ProjectAlpha"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("ProjectBeta"));
 
     if (Container.SdkMajorVersion >= 10)
     {
-      Assert.Equal(3, selection.Choices.Length);
-      Assert.Contains(selection.Choices, c => c.Id == "__singlefile__");
+      await Assert.That(selection.Choices.Length).IsEqualTo(3);
+      await Assert.That(selection.Choices).Contains(c => c.Id == "__singlefile__");
     }
     else
     {
-      Assert.Equal(2, selection.Choices.Length);
-      Assert.DoesNotContain(selection.Choices, c => c.Id == "__singlefile__");
+      await Assert.That(selection.Choices.Length).IsEqualTo(2);
+      await Assert.That(selection.Choices).DoesNotContain(c => c.Id == "__singlefile__");
     }
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceRunStandaloneFileSdk8Linux : WorkspaceRunStandaloneFileTests<Sdk8LinuxContainer>;
+[InheritsTests]
 public sealed class WorkspaceRunStandaloneFileSdk9Linux : WorkspaceRunStandaloneFileTests<Sdk9LinuxContainer>;
+[InheritsTests]
 public sealed class WorkspaceRunStandaloneFileSdk10Linux : WorkspaceRunStandaloneFileTests<Sdk10LinuxContainer>;

@@ -6,6 +6,10 @@ using EasyDotnet.ContainerTests.Scaffold;
 using EasyDotnet.IDE.Models.Client;
 using Microsoft.CodeAnalysis.CSharp;
 using StreamJsonRpc;
+using TUnit.Assertions.Enums;
+
+// TUnit creates a fresh instance per test, so setting the per-test prompt response from a test is safe.
+#pragma warning disable TUnit0018
 
 namespace EasyDotnet.ContainerTests;
 
@@ -33,7 +37,7 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
   protected override void ConfigureRpc(JsonRpc rpc) =>
     rpc.AddLocalRpcTarget(new RpcHandlers(this), new JsonRpcTargetOptions { DisposeOnDisconnect = false });
 
-  [Fact]
+  [Test]
   public async Task CreateItem_Record_CreatesMissingDirectoryAndWritesFileBeforeOpening()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -52,20 +56,20 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
     var filePath = Path.Combine(outputPath, "Customer.cs");
     var opened = await ReceiveOpenBufferAsync();
 
-    Assert.Equal(["1. Enum", "2. Record", "3. Interface", "4. Class"], picker.Choices.Select(x => x.Display).ToArray());
-    Assert.True(Directory.Exists(outputPath));
-    Assert.True(File.Exists(filePath));
+    await Assert.That(picker.Choices.Select(x => x.Display).ToArray()).IsEquivalentTo(["1. Enum", "2. Record", "3. Interface", "4. Class"], CollectionOrdering.Matching);
+    await Assert.That(Directory.Exists(outputPath)).IsTrue();
+    await Assert.That(File.Exists(filePath)).IsTrue();
     var generatedCode = await File.ReadAllTextAsync(filePath);
-    Assert.Contains("public record Customer();", generatedCode);
-    Assert.Empty(CSharpSyntaxTree.ParseText(generatedCode).GetDiagnostics());
-    Assert.Equal(filePath, opened.Path);
+    await Assert.That(generatedCode).Contains("public record Customer();");
+    await Assert.That(CSharpSyntaxTree.ParseText(generatedCode).GetDiagnostics()).IsEmpty();
+    await Assert.That(opened.Path).IsEqualTo(filePath);
     // The file must be written on disk before the editor opens it. Sending it as a create +
     // text edit makes the client mutate a freshly loaded buffer, which can emit
     // textDocument/didChange ahead of textDocument/didOpen and abort the Roslyn server.
-    Assert.Equal(["openBuffer"], _calls.ToArray());
+    await Assert.That(_calls.ToArray()).IsEquivalentTo(["openBuffer"], CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task CreateItem_NoProject_BailsBeforePicker()
   {
     using var ws = new TempWorkspaceBuilder().Build();
@@ -75,11 +79,11 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
     var error = await ReceiveDisplayErrorAsync();
     await task;
 
-    Assert.Contains("No .csproj file found", error);
-    Assert.True(IsNotReceived(_pickers.Reader));
+    await Assert.That(error).Contains("No .csproj file found");
+    await Assert.That(IsNotReceived(_pickers.Reader)).IsTrue();
   }
 
-  [Fact]
+  [Test]
   public async Task CreateItem_InvalidTypeName_DoesNotApplyEdit()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -95,11 +99,11 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
     var warning = await ReceiveDisplayWarningAsync();
     await task;
 
-    Assert.Contains("Invalid C# type name", warning);
-    Assert.DoesNotContain("applyWorkspaceEdit", _calls);
+    await Assert.That(warning).Contains("Invalid C# type name");
+    await Assert.That(_calls).DoesNotContain("applyWorkspaceEdit");
   }
 
-  [Fact]
+  [Test]
   public async Task CreateItem_NonEmptyExistingFile_DoesNotOverwrite()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -117,12 +121,12 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
     var warning = await ReceiveDisplayWarningAsync();
     await task;
 
-    Assert.Contains("File already exists", warning);
-    Assert.Equal("existing", await File.ReadAllTextAsync(filePath));
-    Assert.DoesNotContain("applyWorkspaceEdit", _calls);
+    await Assert.That(warning).Contains("File already exists");
+    await Assert.That(await File.ReadAllTextAsync(filePath)).IsEqualTo("existing");
+    await Assert.That(_calls).DoesNotContain("applyWorkspaceEdit");
   }
 
-  [Fact]
+  [Test]
   public async Task CreateItem_RelativeOutputPath_FailsRpc()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -243,4 +247,5 @@ public abstract class NewFileCreateItemTests<TContainer> : ContainerTestBase<TCo
   }
 }
 
+[InheritsTests]
 public sealed class NewFileCreateItemSdk8Linux : NewFileCreateItemTests<Sdk8LinuxContainer>;

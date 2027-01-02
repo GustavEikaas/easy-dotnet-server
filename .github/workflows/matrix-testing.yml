@@ -28,10 +28,10 @@ jobs:
         run: dotnet build
 
       - name: Test
-        run: dotnet test --no-build  ./EasyDotnet.IntegrationTests/EasyDotnet.IntegrationTests.csproj
+        run: dotnet test --no-build --project ./EasyDotnet.IntegrationTests/EasyDotnet.IntegrationTests.csproj
 
       - name: BuildServer Smoke Tests
-        run: dotnet test --no-build ./EasyDotnet.BuildServer.SmokeTests/EasyDotnet.BuildServer.SmokeTests.csproj
+        run: dotnet test --no-build --project ./EasyDotnet.BuildServer.SmokeTests/EasyDotnet.BuildServer.SmokeTests.csproj
 
       - name: Test MTP
         run: |

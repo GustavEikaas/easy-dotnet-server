@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Scaffold;
+using TUnit.Assertions.Enums;
 
 namespace EasyDotnet.ContainerTests.Workspace.Test;
 
@@ -20,7 +21,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Test;
 public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Test_WithTwoTestProjects_ShowsPickerAndRunsCorrectCommand()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -35,19 +36,19 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
-    Assert.Equal("test", job.Command.Arguments[0]);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("test");
     // VsTest form: dotnet test <path> --framework <tfm>
-    Assert.Contains(job.Command.Arguments, a => a.Contains("TestAlpha.csproj"));
-    Assert.Contains("--framework", job.Command.Arguments);
-    Assert.Contains("--no-restore", job.Command.Arguments);
-    Assert.Contains("--no-build", job.Command.Arguments);
+    await Assert.That(job.Command.Arguments).Contains(a => a.Contains("TestAlpha.csproj"));
+    await Assert.That(job.Command.Arguments).Contains("--framework");
+    await Assert.That(job.Command.Arguments).Contains("--no-restore");
+    await Assert.That(job.Command.Arguments).Contains("--no-build");
     // MTP --project flag must NOT appear for VsTest
-    Assert.DoesNotContain("--project", job.Command.Arguments);
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(job.Command.Arguments).DoesNotContain("--project");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
   }
 
-  [Fact]
+  [Test]
   public async Task Test_PersistsDefaultAndBypassesPickerOnSecondCall()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -62,18 +63,18 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     await ReceiveSelectionAsync(req => req.Choices.First(c => c.Display.Contains("TestAlpha")).Id);
     var job1 = await ReceiveRunCommandAsync();
     await testTask1;
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
 
     // Second call with useDefault=true: picker bypassed.
     var testTask2 = BeginTest(useDefault: true);
     var job2 = await ReceiveRunCommandAsync();
     await testTask2;
 
-    Assert.Equal(1, SelectionCallCount);
-    Assert.Equal(job1.Command.Arguments, job2.Command.Arguments);
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
+    await Assert.That(job2.Command.Arguments).IsEquivalentTo(job1.Command.Arguments, CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task Test_UserDismissesPicker_CompletesCleanlyWithoutRunning()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -87,11 +88,11 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     await ReceiveSelectionAsync(_ => null);
     await testTask;
 
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when picker is dismissed");
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when picker is dismissed");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
   }
 
-  [Fact]
+  [Test]
   public async Task Test_SolutionWithNoTestProjects_DisplaysError()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -104,12 +105,12 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     var error = await ReceiveDisplayErrorAsync();
     await testTask;
 
-    Assert.Equal("No test projects found in solution", error);
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when no test projects exist");
-    Assert.Equal(0, SelectionCallCount);
+    await Assert.That(error).IsEqualTo("No test projects found in solution");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when no test projects exist");
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
   }
 
-  [Fact]
+  [Test]
   public async Task Test_SolutionOptionInPicker_RunsTestAgainstEntireSolutionFile()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -125,15 +126,15 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     var job = await ReceiveRunCommandAsync();
     await testTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
-    Assert.Equal("test", job.Command.Arguments[0]);
-    Assert.Contains(job.Command.Arguments, a => a.EndsWith(".slnx"));
-    Assert.DoesNotContain("--framework", job.Command.Arguments);
-    Assert.Contains("--no-restore", job.Command.Arguments);
-    Assert.Contains("--no-build", job.Command.Arguments);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("test");
+    await Assert.That(job.Command.Arguments).Contains(a => a.EndsWith(".slnx"));
+    await Assert.That(job.Command.Arguments).DoesNotContain("--framework");
+    await Assert.That(job.Command.Arguments).Contains("--no-restore");
+    await Assert.That(job.Command.Arguments).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task Test_WithTestArgs_AppendedToProjectTestCommand()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -151,9 +152,10 @@ public abstract class WorkspaceTestProjectTests<TContainer> : WorkspaceTestTestB
     var noRestoreIndex = job.Command.Arguments.IndexOf("--no-restore");
     var noBuildIndex = job.Command.Arguments.IndexOf("--no-build");
     var filterIndex = CommandArguments.IndexOfSequence(job.Command.Arguments, "--filter", "Category=Unit");
-    Assert.True(filterIndex > noRestoreIndex, "testArgs must follow --no-restore");
-    Assert.True(filterIndex > noBuildIndex, "testArgs must follow --no-build");
+    await Assert.That(filterIndex > noRestoreIndex).IsTrue().Because("testArgs must follow --no-restore");
+    await Assert.That(filterIndex > noBuildIndex).IsTrue().Because("testArgs must follow --no-build");
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceTestProjectSdk10Linux : WorkspaceTestProjectTests<Sdk10LinuxContainer>;
