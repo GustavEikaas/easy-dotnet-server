@@ -94,12 +94,18 @@ public abstract class LinuxServerContainer(string image) : ServerContainer
   }
 }
 
-public sealed class Sdk8LinuxContainer() : LinuxServerContainer("mcr.microsoft.com/dotnet/sdk:8.0")
+/// <summary>
+/// .NET 8 SDK and runtime alongside the .NET 10 SDK, which the server needs to install and to run its BuildServer.
+/// </summary>
+public sealed class Sdk8LinuxContainer() : DockerfileLinuxServerContainer("Dockerfile.multisdk")
 {
   public override int SdkMajorVersion => 8;
 }
 
-public sealed class Sdk9LinuxContainer() : LinuxServerContainer("mcr.microsoft.com/dotnet/sdk:9.0")
+/// <summary>
+/// .NET 9 SDK and runtime alongside the .NET 10 SDK, which the server needs to install and to run its BuildServer.
+/// </summary>
+public sealed class Sdk9LinuxContainer() : DockerfileLinuxServerContainer("Dockerfile.net9sdk")
 {
   public override int SdkMajorVersion => 9;
 }
