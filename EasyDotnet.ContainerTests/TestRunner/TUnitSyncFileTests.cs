@@ -230,11 +230,62 @@ public abstract class TUnitSyncFileTests<TContainer> : TestRunnerTestBase<TConta
 
     // Regression guard: the first run must actually dispatch and report a terminal
     // status on the reconciled node. Before the fix, no status ever landed because
-    // RunNodeAsync was called with the stale probable id.
+    // RunNodesAsync was called with the stale probable id.
     Assert.True(
       LastStatusKind.TryGetValue(reconciled!.Id, out var kind)
         && kind is "Passed" or "Failed" or "Skipped",
       $"Expected a terminal status on {reconciled.Id}, got {(kind ?? "<none>")}.");
+  }
+
+  [Fact]
+  public async Task SyncFile_RunningProbableTestWithOtherNodes_ReportsOutcomeOnRequestedId()
+  {
+    const string original = """
+      namespace Sample.SyncProbableMultiRun;
+
+      public class C
+      {
+          [TUnit.Core.Test]
+          public async Task M() { await Task.CompletedTask; }
+      }
+      """;
+
+    const string withAddedTest = """
+      namespace Sample.SyncProbableMultiRun;
+
+      public class C
+      {
+          [TUnit.Core.Test]
+          public async Task M() { await Task.CompletedTask; }
+
+          [TUnit.Core.Test]
+          public async Task JustWrittenByUser() { await Task.CompletedTask; }
+      }
+      """;
+
+    using var fixture = new TestProjectFixtureBuilder()
+      .WithName("Sample.TUnitSyncProbableMultiRun")
+      .WithFramework(TestFrameworkKind.TUnitMtp)
+      .WithFile("Run.cs", original)
+      .Build();
+
+    await InitializeTestRunnerAsync(fixture);
+
+    var path = Path.Combine(fixture.ProjectDir, "Run.cs");
+    await Container.Rpc.TestRunnerSyncFileAsync(path, withAddedTest, version: 1);
+
+    var probable = Assert.Single(NodesOfType(NodeTypeNames.ProbableTest),
+      n => n.DisplayName == "JustWrittenByUser");
+    var existing = Assert.Single(NodesOfType(NodeTypeNames.TestMethod), n => n.DisplayName == "M");
+
+    await File.WriteAllTextAsync(path, withAddedTest);
+
+    // Two ids take the multi-node path; clients such as neotest wait on the probable id they asked to run.
+    await Container.Rpc.TestRunnerRunManyAsync([probable.Id, existing.Id]);
+
+    Assert.True(
+      LastStatusKind.TryGetValue(probable.Id, out var kind) && kind is "Passed" or "Failed" or "Skipped",
+      $"Expected a terminal status on requested id {probable.Id}, got {(kind ?? "<none>")}.");
   }
 }
 

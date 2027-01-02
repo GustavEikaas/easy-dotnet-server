@@ -23,7 +23,8 @@ public class OperationExecutor(
     var projectNodeId = EnsureProjectNode(project, solutionNodeId, token.OperationId);
     await dispatcher.SendStatusAsync(projectNodeId, new TestNodeStatus.Discovering(), operationId: token.OperationId);
 
-    var preDiscoveryIds = registry.GetDescendants(projectNodeId)
+    var preDiscoveryNodes = registry.GetDescendants(projectNodeId).ToList();
+    var preDiscoveryIds = preDiscoveryNodes
         .Select(n => n.Id)
         .ToHashSet();
 
@@ -199,6 +200,12 @@ public class OperationExecutor(
           await dispatcher.SendRemoveTestAsync(orphanId, token.OperationId);
       }
 
+      foreach (var probable in preDiscoveryNodes.Where(n => n.Type is NodeType.ProbableTest && !postDiscoveryIds.Contains(n.Id)))
+      {
+        if (FindProbableSuccessor(probable, pendingEmit) is { } successor)
+          registry.RecordReplacement(probable.Id, successor.Id);
+      }
+
       await dispatcher.SendStatusAsync(projectNodeId, new TestNodeStatus.Idle(), operationId: token.OperationId);
     }
     catch (OperationCanceledException)
@@ -214,6 +221,20 @@ public class OperationExecutor(
         await dispatcher.SendRemoveTestAsync(orphanId, token.OperationId);
       }
     }
+  }
+
+  /// <summary>
+  /// The discovered TestMethod / TheoryGroup that replaces a ProbableTest: same FilePath, ParentId and
+  /// DisplayName, under a different id because adapters disagree on whether the method name is short or FQN.
+  /// </summary>
+  private static TestNode? FindProbableSuccessor(TestNode probable, IEnumerable<TestNode> discovered)
+  {
+    var normalized = probable.FilePath?.Replace('\\', '/');
+    return discovered.FirstOrDefault(n =>
+        n.Type is NodeType.TestMethod or NodeType.TheoryGroup &&
+        n.ParentId == probable.ParentId &&
+        string.Equals(n.DisplayName, probable.DisplayName, StringComparison.Ordinal) &&
+        string.Equals(n.FilePath?.Replace('\\', '/'), normalized, StringComparison.OrdinalIgnoreCase));
   }
 
   private static IReadOnlyList<string> StripRootNamespace(
@@ -235,19 +256,37 @@ public class OperationExecutor(
       string.Equals(project.Raw.Language, "fsharp", StringComparison.OrdinalIgnoreCase)
       || project.ProjectFullPath.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase);
 
-  public async Task<RunProgressCounter> RunNodeAsync(
-    string nodeId,
+  public List<TestNode> CollectLeaves(IEnumerable<string> nodeIds)
+  {
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    var leaves = new List<TestNode>();
+
+    foreach (var nodeId in nodeIds)
+    {
+      foreach (var leaf in registry.GetLeafDescendants(nodeId))
+      {
+        if (seen.Add(leaf.Id)) { leaves.Add(leaf); }
+      }
+
+      var self = registry.Get(nodeId);
+      if (self?.Type is NodeType.TestMethod or NodeType.Subcase && seen.Add(self.Id)) { leaves.Add(self); }
+    }
+
+    return leaves;
+  }
+
+  public async Task<RunProgressCounter> RunNodesAsync(
+    IReadOnlyCollection<string> nodeIds,
     ValidatedDotnetProject project,
     OperationControl control,
     OperationToken token,
     bool debug = false,
-    RunProgressCounter? sharedCounter = null)
+    RunProgressCounter? sharedCounter = null,
+    ParentStatusAggregator? sharedAggregator = null)
   {
-    detailStore.ClearSubtree(registry.GetDescendants(nodeId).Select(n => n.Id).Append(nodeId));
+    detailStore.ClearSubtree(nodeIds.SelectMany(id => registry.GetDescendants(id).Select(n => n.Id).Append(id)));
 
-    var leafNodes = registry.GetLeafDescendants(nodeId).ToList();
-    var self = registry.Get(nodeId);
-    if (self?.Type is NodeType.TestMethod or NodeType.Subcase) { leafNodes.Add(self); }
+    var leafNodes = CollectLeaves(nodeIds);
 
     var nativeTests = leafNodes
         .Select(n => registry.GetNativeTest(n.Id))
@@ -256,11 +295,14 @@ public class OperationExecutor(
 
     if (nativeTests.Count == 0)
     {
-      logger.LogWarning("No runnable tests found under node {NodeId}", nodeId);
+      logger.LogWarning("No runnable tests found under nodes {NodeIds}", string.Join(", ", nodeIds));
       return sharedCounter ?? new RunProgressCounter(0);
     }
 
-    await dispatcher.SendBatchStatusAsync(nodeId, new TestNodeStatus.Queued(), registry, operationId: token.OperationId);
+    foreach (var nodeId in nodeIds)
+    {
+      await dispatcher.SendBatchStatusAsync(nodeId, new TestNodeStatus.Queued(), registry, operationId: token.OperationId);
+    }
 
     var counter = sharedCounter ?? new RunProgressCounter(nativeTests.Count);
 
@@ -277,7 +319,7 @@ public class OperationExecutor(
 
     var adapter = adapterResolver.Resolve(project);
     var leafIds = leafNodes.Select(n => n.Id).ToHashSet();
-    var parentAggregator = new ParentStatusAggregator(registry, detailStore, leafIds);
+    var parentAggregator = sharedAggregator ?? new ParentStatusAggregator(registry, detailStore, leafIds);
     var resultBatch = new RunResultBatch(dispatcher, counter, token.OperationId, debug);
 
     var expectedNativeIds = nativeTests.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
@@ -341,8 +383,8 @@ public class OperationExecutor(
     if (!token.Ct.IsCancellationRequested && expectedNativeIds.Count > 0)
     {
       logger.LogError(
-        "Run completed without reporting all results for {NodeId}. Expected={Expected} Seen={Seen} Missing={Missing}",
-        nodeId,
+        "Run completed without reporting all results for {NodeIds}. Expected={Expected} Seen={Seen} Missing={Missing}",
+        string.Join(", ", nodeIds),
         nativeTests.Count,
         seenNativeIds.Count,
         expectedNativeIds.Count);
@@ -520,7 +562,8 @@ public class OperationExecutor(
     }
   }
 
-  private sealed class ParentStatusAggregator
+  /// <summary>Thread-safe: projects of one run share an aggregator and report in parallel.</summary>
+  public sealed class ParentStatusAggregator
   {
     private readonly NodeRegistry _registry;
     private readonly DetailStore _detailStore;
@@ -528,6 +571,7 @@ public class OperationExecutor(
     private readonly Dictionary<string, ParentRunState> _statesByParent = new(StringComparer.Ordinal);
     private readonly HashSet<string> _completedLeaves = new(StringComparer.Ordinal);
     private readonly HashSet<string> _runningParents = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
 
     public ParentStatusAggregator(NodeRegistry registry, DetailStore detailStore, HashSet<string> runningLeafIds)
     {
@@ -552,7 +596,17 @@ public class OperationExecutor(
       }
     }
 
-    public IEnumerable<StatusUpdate> Started(string leafId)
+    public List<StatusUpdate> Started(string leafId)
+    {
+      lock (_gate) return [.. StartedCore(leafId)];
+    }
+
+    public List<StatusUpdate> Record(string leafId)
+    {
+      lock (_gate) return [.. RecordCore(leafId)];
+    }
+
+    private IEnumerable<StatusUpdate> StartedCore(string leafId)
     {
       if (!_parentsByLeaf.TryGetValue(leafId, out var parentIds)) yield break;
 
@@ -563,7 +617,7 @@ public class OperationExecutor(
       }
     }
 
-    public IEnumerable<StatusUpdate> Record(string leafId)
+    private IEnumerable<StatusUpdate> RecordCore(string leafId)
     {
       if (!_completedLeaves.Add(leafId)) yield break;
       if (!_parentsByLeaf.TryGetValue(leafId, out var parentIds)) yield break;

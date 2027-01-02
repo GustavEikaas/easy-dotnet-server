@@ -2,6 +2,16 @@
 
 Release notes for the `EasyDotnet` dotnet tool, newest first. Every push to `main` publishes the `<Version>` in `EasyDotnet.IDE/EasyDotnet.IDE.csproj`, so each entry is headed by that version.
 
+## 3.5.0
+
+### Added
+
+- `testrunner/run` and `testrunner/debug` accept `ids: string[]` to run several nodes in one operation. `id` still works.
+
+### Fixed
+
+- Multi-targeted projects in solution runs are reported per target framework.
+
 ## 3.4.50
 
 ### Fixed

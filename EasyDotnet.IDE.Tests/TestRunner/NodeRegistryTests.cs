@@ -68,6 +68,43 @@ public class NodeRegistryTests
     await Assert.That(leafCount).IsEqualTo(8 * 50);
   }
 
+  [Test]
+  public async Task ResolveId_ReplacedProbable_ReturnsSuccessor()
+  {
+    var registry = new NodeRegistry();
+    registry.Register(Node("class::method:Ns.Class.Test", "class", new NodeType.TestMethod()));
+    registry.RecordReplacement("class::method:Test", "class::method:Ns.Class.Test");
+
+    await Assert.That(registry.ResolveId("class::method:Test")).IsEqualTo("class::method:Ns.Class.Test");
+  }
+
+  [Test]
+  public async Task ResolveId_RegisteredId_ReturnsItself()
+  {
+    var registry = new NodeRegistry();
+    registry.Register(Node("class::method:Ns.Class.Test", "class", new NodeType.TestMethod()));
+    registry.RecordReplacement("class::method:Test", "class::method:Ns.Class.Test");
+    registry.Register(Node("class::method:Test", "class", new NodeType.ProbableTest()));
+
+    await Assert.That(registry.ResolveId("class::method:Test")).IsEqualTo("class::method:Test");
+
+    registry.RemoveSubtree("class::method:Test");
+
+    await Assert.That(registry.ResolveId("class::method:Test")).IsEqualTo("class::method:Test");
+  }
+
+  [Test]
+  public async Task ResolveId_SuccessorRemoved_ReturnsRequestedId()
+  {
+    var registry = new NodeRegistry();
+    registry.Register(Node("class::method:Ns.Class.Test", "class", new NodeType.TestMethod()));
+    registry.RecordReplacement("class::method:Test", "class::method:Ns.Class.Test");
+
+    registry.RemoveSubtree("class::method:Ns.Class.Test");
+
+    await Assert.That(registry.ResolveId("class::method:Test")).IsEqualTo("class::method:Test");
+  }
+
   private static NodeRegistry BuildTree()
   {
     var registry = new NodeRegistry();
