@@ -22,7 +22,7 @@ namespace EasyDotnet.ContainerTests.GlobalJson;
 /// </summary>
 public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinuxContainer>
 {
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonPinningNet8_RunsOnNet10Runtime()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -39,6 +39,6 @@ public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinux
       .WaitAsync(TimeSpan.FromMinutes(2));
 
     // The net10.0 BuildServer cannot run on .NET 8, so the pin is ignored for it.
-    Assert.Equal(10, diagnostics.RuntimeVersionMajor);
+    await Assert.That(diagnostics.RuntimeVersionMajor).IsEqualTo(10);
   }
 }

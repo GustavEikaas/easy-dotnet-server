@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.TestRunner.Fixtures;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.TestRunner;
 
@@ -22,7 +23,7 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
     }
     """;
 
-  [Fact]
+  [Test]
   public async Task Discover_MultipleNamespacesInOneFile_EachAppearsAsItsOwnLeafNamespace()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -33,28 +34,28 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
 
     await InitializeTestRunnerAsync(fixture);
 
-    Assert.Single(NodesOfType(NodeTypeNames.Project));
+    await Assert.That(NodesOfType(NodeTypeNames.Project)).HasSingleItem();
 
     var leafNamespaces = NodesOfType(NodeTypeNames.Namespace)
       .Where(n => Children(n.Id).Any(c => c.Type.Type == NodeTypeNames.TestClass))
       .OrderBy(n => n.DisplayName, StringComparer.Ordinal)
       .ToList();
 
-    Assert.Equal(2, leafNamespaces.Count);
-    Assert.Equal("N1", leafNamespaces[0].DisplayName);
-    Assert.Equal("N2", leafNamespaces[1].DisplayName);
+    await Assert.That(leafNamespaces.Count).IsEqualTo(2);
+    await Assert.That(leafNamespaces[0].DisplayName).IsEqualTo("N1");
+    await Assert.That(leafNamespaces[1].DisplayName).IsEqualTo("N2");
 
     foreach (var ns in leafNamespaces)
     {
       var classes = Children(ns.Id).Where(c => c.Type.Type == NodeTypeNames.TestClass).ToList();
-      Assert.Single(classes);
+      await Assert.That(classes).HasSingleItem();
       var methods = Children(classes[0].Id).Where(c => c.Type.Type == NodeTypeNames.TestMethod).ToList();
-      Assert.Single(methods);
-      Assert.Equal("M", methods[0].DisplayName);
+      await Assert.That(methods).HasSingleItem();
+      await Assert.That(methods[0].DisplayName).IsEqualTo("M");
     }
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_TestCaseParameterized_ProducesTheoryGroupWithSubcases()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -65,21 +66,21 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
 
     await InitializeTestRunnerAsync(fixture);
 
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "Rows");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "Rows");
 
     var theoryGroup = Children(testClass.Id)
       .SingleOrDefault(n => n.Type.Type == NodeTypeNames.TheoryGroup && n.DisplayName == "M")
-      ?? throw new Xunit.Sdk.XunitException(
+      ?? throw new AssertionException(
         $"Expected a TheoryGroup named 'M' as the only child of TestClass 'Rows'. Node dump:\n{DumpNodes()}");
 
     var subcases = Children(theoryGroup.Id)
       .Where(n => n.Type.Type == NodeTypeNames.Subcase)
       .ToList();
 
-    Assert.Equal(2, subcases.Count);
+    await Assert.That(subcases.Count).IsEqualTo(2);
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_TestCaseWithComplexArgs_EachRowSurvivesAsSubcase()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -90,17 +91,17 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
 
     await InitializeTestRunnerAsync(fixture);
 
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "Rows");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "Rows");
     var theoryGroup = Children(testClass.Id)
       .SingleOrDefault(n => n.Type.Type == NodeTypeNames.TheoryGroup && n.DisplayName == "M")
-      ?? throw new Xunit.Sdk.XunitException(
+      ?? throw new AssertionException(
         $"Expected a TheoryGroup named 'M'. Node dump:\n{DumpNodes()}");
 
     var subcases = Children(theoryGroup.Id).Where(n => n.Type.Type == NodeTypeNames.Subcase).ToList();
-    Assert.Equal(3, subcases.Count);
+    await Assert.That(subcases.Count).IsEqualTo(3);
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_TestCaseSource_ProducesTheoryGroupWithSubcases()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -111,17 +112,17 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
 
     await InitializeTestRunnerAsync(fixture);
 
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "Rows");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "Rows");
     var theoryGroup = Children(testClass.Id)
       .SingleOrDefault(n => n.Type.Type == NodeTypeNames.TheoryGroup && n.DisplayName == "M")
-      ?? throw new Xunit.Sdk.XunitException(
+      ?? throw new AssertionException(
         $"Expected a TheoryGroup named 'M'. Node dump:\n{DumpNodes()}");
 
     var subcases = Children(theoryGroup.Id).Where(n => n.Type.Type == NodeTypeNames.Subcase).ToList();
-    Assert.Equal(2, subcases.Count);
+    await Assert.That(subcases.Count).IsEqualTo(2);
   }
 
-  [Fact]
+  [Test]
   public async Task Run_LargeParameterizedSuite_ReportsResultsViaBatches()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -132,39 +133,34 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
 
     await InitializeTestRunnerAsync(fixture);
 
-    var project = Assert.Single(NodesOfType(NodeTypeNames.Project));
+    var project = await Assert.That(NodesOfType(NodeTypeNames.Project)).HasSingleItem();
     var subcases = NodesOfType(NodeTypeNames.Subcase).ToList();
-    Assert.Equal(1000, subcases.Count);
+    await Assert.That(subcases.Count).IsEqualTo(1000);
 
     var batchNotificationsBeforeRun = BatchStatusNotificationCount;
     var batchedUpdatesBeforeRun = BatchedStatusUpdateCount;
 
     await BeginCall(Container.Rpc.TestRunnerRunAsync(project.Id), TimeSpan.FromMinutes(2));
 
-    Assert.True(
-      BatchStatusNotificationCount > batchNotificationsBeforeRun,
-      "Expected the run to emit batched status notifications.");
+    await Assert.That(BatchStatusNotificationCount > batchNotificationsBeforeRun).IsTrue().Because("Expected the run to emit batched status notifications.");
 
-    Assert.True(
-      BatchedStatusUpdateCount - batchedUpdatesBeforeRun >= subcases.Count,
-      "Expected at least one batched terminal status update per test case.");
+    await Assert.That(BatchedStatusUpdateCount - batchedUpdatesBeforeRun >= subcases.Count).IsTrue().Because("Expected at least one batched terminal status update per test case.");
 
     foreach (var subcase in subcases)
     {
-      Assert.True(
-        LastStatusKind.TryGetValue(subcase.Id, out var status),
-        $"Missing status for {subcase.DisplayName}");
-      Assert.Equal("Passed", status);
+      await Assert.That(LastStatusKind.TryGetValue(subcase.Id, out var status)).IsTrue().Because($"Missing status for {subcase.DisplayName}");
+      await Assert.That(status).IsEqualTo("Passed");
     }
 
     var runnerStatus = LastRunnerStatus;
-    Assert.NotNull(runnerStatus);
-    Assert.False(runnerStatus.IsLoading);
-    Assert.Equal(1000, runnerStatus.TotalPassed);
-    Assert.Equal(0, runnerStatus.TotalFailed);
+    await Assert.That(runnerStatus).IsNotNull();
+    await Assert.That(runnerStatus.IsLoading).IsFalse();
+    await Assert.That(runnerStatus.TotalPassed).IsEqualTo(1000);
+    await Assert.That(runnerStatus.TotalFailed).IsEqualTo(0);
   }
 
-  [Fact(Skip = "NUnit has no standard attribute to override the display name of a plain [Test]. " +
+  [Test]
+  [Skip("NUnit has no standard attribute to override the display name of a plain [Test]. " +
                "Per-case names are only configurable via [TestCase(TestName=...)] or TestCaseSource, " +
                "both of which are covered by the parameterised-tests bucket.")]
   public void Discover_TestWithCustomDisplayName_SurfacesDisplayNameOnMethodNode() { }
@@ -175,4 +171,5 @@ public abstract class NUnitV3VsTestDiscoveryTests<TContainer> : TestRunnerTestBa
       .Select(n => $"  [{n.Type.Type}] {n.Id} (display='{n.DisplayName}', parent={n.ParentId})"));
 }
 
+[InheritsTests]
 public sealed class NUnitV3VsTestDiscoverySdk10Linux : NUnitV3VsTestDiscoveryTests<Sdk10LinuxContainer>;

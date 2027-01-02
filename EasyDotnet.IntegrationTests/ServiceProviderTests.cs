@@ -6,7 +6,7 @@ namespace EasyDotnet.IntegrationTests;
 
 public class ServiceProviderTests
 {
-  [Fact]
+  [Test]
   public void TestServiceProviderHasRequiredServicesForControllers()
   {
     var jsonRpc = RpcTestServerInstantiator.GetUninitializedStreamServer();

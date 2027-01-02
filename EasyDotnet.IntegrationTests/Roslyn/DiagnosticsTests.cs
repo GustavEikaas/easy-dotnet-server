@@ -3,6 +3,8 @@ using EasyDotnet.IntegrationTests.Utils;
 
 namespace EasyDotnet.IntegrationTests.Roslyn;
 
+// Each test starts an in-process server that loads a workspace; running them concurrently makes the servers disconnect. xUnit ran them one at a time.
+[NotInParallel]
 public class DiagnosticsTests
 {
   private async Task<List<DiagnosticMessage>> GetDiagnosticsAsync(
@@ -28,7 +30,8 @@ public class DiagnosticsTests
     return diagnostics;
   }
 
-  [Fact(Skip = "Keeps randomly throwing")]
+  [Test]
+  [Skip("Keeps randomly throwing")]
   public async Task GetDiagnostics_WithErrors_ReturnsErrorDiagnostics()
   {
     using var tempProject = new TempDotNetProjectWithError();
@@ -36,18 +39,19 @@ public class DiagnosticsTests
 
     var diagnostics = await GetDiagnosticsAsync(tempProject.CsprojPath, false, cts.Token);
 
-    Assert.NotEmpty(diagnostics);
+    await Assert.That(diagnostics).IsNotEmpty();
 
     var errorDiagnostic = diagnostics.FirstOrDefault(d => d.Code == "CS0103");
-    Assert.NotNull(errorDiagnostic);
-    Assert.Equal(1, errorDiagnostic.Severity);
-    Assert.Contains("UndefinedVariable", errorDiagnostic.Message);
-    Assert.Equal("roslyn", errorDiagnostic.Source);
-    Assert.NotNull(errorDiagnostic.FilePath);
-    Assert.EndsWith("ProgramWithError.cs", errorDiagnostic.FilePath);
+    await Assert.That(errorDiagnostic).IsNotNull();
+    await Assert.That(errorDiagnostic.Severity).IsEqualTo(1);
+    await Assert.That(errorDiagnostic.Message).Contains("UndefinedVariable");
+    await Assert.That(errorDiagnostic.Source).IsEqualTo("roslyn");
+    await Assert.That(errorDiagnostic.FilePath).IsNotNull();
+    await Assert.That(errorDiagnostic.FilePath).EndsWith("ProgramWithError.cs");
   }
 
-  [Fact(Skip = "Keeps randomly throwing")]
+  [Test]
+  [Skip("Keeps randomly throwing")]
   public async Task GetDiagnostics_WithWarnings_ReturnsWarningsWhenRequested()
   {
     using var tempProject = new TempDotNetProjectWithWarning();
@@ -55,16 +59,16 @@ public class DiagnosticsTests
 
     var diagnosticsWithoutWarnings = await GetDiagnosticsAsync(tempProject.CsprojPath, false, cts.Token);
     var warningDiagnostic = diagnosticsWithoutWarnings.FirstOrDefault(d => d.Code == "CS0219");
-    Assert.Null(warningDiagnostic);
+    await Assert.That(warningDiagnostic).IsNull();
 
     var diagnosticsWithWarnings = await GetDiagnosticsAsync(tempProject.CsprojPath, includeWarnings: true, cts.Token);
     warningDiagnostic = diagnosticsWithWarnings.FirstOrDefault(d => d.Code == "CS0219");
-    Assert.NotNull(warningDiagnostic);
-    Assert.Equal(2, warningDiagnostic.Severity);
-    Assert.Contains("unusedVariable", warningDiagnostic.Message);
+    await Assert.That(warningDiagnostic).IsNotNull();
+    await Assert.That(warningDiagnostic.Severity).IsEqualTo(2);
+    await Assert.That(warningDiagnostic.Message).Contains("unusedVariable");
   }
 
-  [Fact]
+  [Test]
   public async Task GetDiagnostics_ValidProject_ReturnsCorrectPositions()
   {
     using var tempProject = new TempDotNetProjectWithError();
@@ -73,31 +77,31 @@ public class DiagnosticsTests
     var diagnostics = await GetDiagnosticsAsync(tempProject.CsprojPath, includeWarnings: true, cts.Token);
     var errorDiagnostic = diagnostics.FirstOrDefault(d => d.Code == "CS0103");
 
-    Assert.NotNull(errorDiagnostic);
-    Assert.NotNull(errorDiagnostic.Range);
+    await Assert.That(errorDiagnostic).IsNotNull();
+    await Assert.That(errorDiagnostic.Range).IsNotNull();
 
-    Assert.True(errorDiagnostic.Range.Start.Line >= 0);
-    Assert.True(errorDiagnostic.Range.Start.Character >= 0);
-    Assert.True(errorDiagnostic.Range.End.Line >= 0);
-    Assert.True(errorDiagnostic.Range.End.Character >= 0);
+    await Assert.That(errorDiagnostic.Range.Start.Line >= 0).IsTrue();
+    await Assert.That(errorDiagnostic.Range.Start.Character >= 0).IsTrue();
+    await Assert.That(errorDiagnostic.Range.End.Line >= 0).IsTrue();
+    await Assert.That(errorDiagnostic.Range.End.Character >= 0).IsTrue();
 
-    Assert.Equal(6, errorDiagnostic.Range.Start.Line);
+    await Assert.That(errorDiagnostic.Range.Start.Line).IsEqualTo(6);
   }
 
-  [Fact]
+  [Test]
   public async Task GetDiagnostics_WithSolutionFile_ReturnsAllProjectDiagnostics()
   {
     using var tempSolution = new TempDotNetSolution();
     using var cts = new CancellationTokenSource();
 
     var diagnostics = await GetDiagnosticsAsync(tempSolution.SolutionPath, false, cts.Token);
-    Assert.NotEmpty(diagnostics);
+    await Assert.That(diagnostics).IsNotEmpty();
 
     var project1Errors = diagnostics.Where(d => d.FilePath.Contains("Project1")).ToList();
     var project2Errors = diagnostics.Where(d => d.FilePath.Contains("Project2")).ToList();
 
-    Assert.NotEmpty(project1Errors);
-    Assert.NotEmpty(project2Errors);
+    await Assert.That(project1Errors).IsNotEmpty();
+    await Assert.That(project2Errors).IsNotEmpty();
   }
 
   private class TempDotNetProjectWithError : TempDotNetProject

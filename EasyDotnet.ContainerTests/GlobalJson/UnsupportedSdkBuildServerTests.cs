@@ -22,7 +22,7 @@ namespace EasyDotnet.ContainerTests.GlobalJson;
 /// </summary>
 public sealed class UnsupportedSdkBuildServerTests : WorkspaceBuildTestBase<Net6SdkLinuxContainer>
 {
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonPinningNet6_RollsForwardAndBuilds()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -34,7 +34,7 @@ public sealed class UnsupportedSdkBuildServerTests : WorkspaceBuildTestBase<Net6
     var diagnostics = await Container.Rpc
       .InvokeAsync<BuildServerDiagnosticsResponse>("diagnostics/buildserver")
       .WaitAsync(TimeSpan.FromMinutes(2));
-    Assert.Equal(10, diagnostics.RuntimeVersionMajor);
+    await Assert.That(diagnostics.RuntimeVersionMajor).IsEqualTo(10);
 
     await BeginBuild();
 
@@ -42,6 +42,6 @@ public sealed class UnsupportedSdkBuildServerTests : WorkspaceBuildTestBase<Net6
       Assert.Fail($"Build failed:\n{string.Join("\n", errors.Select(i => i.Text))}");
 
     // net6.0 is out of support, so SDK 10 emits NETSDK1138; warnings are fine, errors are not.
-    Assert.StartsWith("Build succeeded", await ReceiveDisplayMessageAsync());
+    await Assert.That(await ReceiveDisplayMessageAsync()).StartsWith("Build succeeded");
   }
 }

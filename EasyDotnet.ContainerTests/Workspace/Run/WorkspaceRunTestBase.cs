@@ -3,7 +3,6 @@ using System.Threading.Channels;
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.IDE.Models.Client;
 using StreamJsonRpc;
-using Xunit.Sdk;
 
 namespace EasyDotnet.ContainerTests.Workspace.Run;
 
@@ -143,7 +142,7 @@ public abstract class WorkspaceRunTestBase<TContainer> : ContainerTestBase<TCont
 
   /// <summary>
   /// Drains any pending <c>displayError</c> messages and formats them as a context suffix
-  /// for <c>XunitException</c> messages thrown when the RPC scope ends unexpectedly.
+  /// for <c>AssertionException</c> messages thrown when the RPC scope ends unexpectedly.
   /// </summary>
   private string CollectPendingErrors()
   {

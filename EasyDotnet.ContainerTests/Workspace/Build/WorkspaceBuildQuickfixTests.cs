@@ -12,7 +12,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Build;
 public abstract class WorkspaceBuildQuickfixTests<TContainer> : WorkspaceBuildTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Build_QuickfixMode_WhenBuildSucceeds_DisplaysSuccessWithoutQuickFix()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -24,13 +24,13 @@ public abstract class WorkspaceBuildQuickfixTests<TContainer> : WorkspaceBuildTe
     var message = await ReceiveDisplayMessageAsync();
     await buildTask;
 
-    Assert.Equal("Build succeeded.", message);
-    Assert.True(QuickFixSetNotReceived(), "quickfix/set must not be sent for clean builds");
-    Assert.True(QuickFixSetSilentNotReceived(), "quickfix/set-silent must not be sent for clean builds");
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called in quickfix mode");
+    await Assert.That(message).IsEqualTo("Build succeeded.");
+    await Assert.That(QuickFixSetNotReceived()).IsTrue().Because("quickfix/set must not be sent for clean builds");
+    await Assert.That(QuickFixSetSilentNotReceived()).IsTrue().Because("quickfix/set-silent must not be sent for clean builds");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called in quickfix mode");
   }
 
-  [Fact]
+  [Test]
   public async Task Build_QuickfixMode_WhenBuildHasWarnings_UsesSilentQuickFixAndSuccessMessage()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -44,16 +44,16 @@ public abstract class WorkspaceBuildQuickfixTests<TContainer> : WorkspaceBuildTe
     var message = await ReceiveDisplayMessageAsync();
     await buildTask;
 
-    Assert.NotEmpty(warnings);
-    Assert.All(warnings, item => Assert.Equal(TestQuickFixItemType.Warning, item.Type));
-    Assert.StartsWith("Build succeeded", message);
-    Assert.Contains("warning(s)", message);
+    await Assert.That(warnings).IsNotEmpty();
+    await Assert.That(warnings).All(item => item.Type == TestQuickFixItemType.Warning);
+    await Assert.That(message).StartsWith("Build succeeded");
+    await Assert.That(message).Contains("warning(s)");
 
-    Assert.True(QuickFixSetNotReceived(), "quickfix/set must not be sent for warning-only builds");
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called in quickfix mode");
+    await Assert.That(QuickFixSetNotReceived()).IsTrue().Because("quickfix/set must not be sent for warning-only builds");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called in quickfix mode");
   }
 
-  [Fact]
+  [Test]
   public async Task Build_QuickfixMode_WhenBuildFails_SetsQuickFixAndDisplaysFailureSummary()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -67,13 +67,14 @@ public abstract class WorkspaceBuildQuickfixTests<TContainer> : WorkspaceBuildTe
     var error = await ReceiveDisplayErrorAsync();
     await buildTask;
 
-    Assert.NotEmpty(items);
-    Assert.Contains(items, item => item.Type == TestQuickFixItemType.Error);
-    Assert.StartsWith("Build FAILED", error);
+    await Assert.That(items).IsNotEmpty();
+    await Assert.That(items).Contains(item => item.Type == TestQuickFixItemType.Error);
+    await Assert.That(error).StartsWith("Build FAILED");
 
-    Assert.True(QuickFixSetSilentNotReceived(), "quickfix/set-silent must not be sent for failed builds");
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called in quickfix mode");
+    await Assert.That(QuickFixSetSilentNotReceived()).IsTrue().Because("quickfix/set-silent must not be sent for failed builds");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called in quickfix mode");
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceBuildQuickfixSdk10Linux : WorkspaceBuildQuickfixTests<Sdk10LinuxContainer>;

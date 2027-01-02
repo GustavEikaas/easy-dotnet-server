@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Scaffold;
+using TUnit.Assertions.Enums;
 
 namespace EasyDotnet.ContainerTests.Workspace.Build;
 
@@ -17,7 +18,7 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
   private static string PickByDisplayContains(TestPromptSelectionRequest req, string marker) =>
     Array.Find(req.Choices, c => c.Display.Contains(marker))?.Id ?? req.Choices[0].Id;
 
-  [Fact]
+  [Test]
   public async Task Build_WithTwoProjects_ShowsSolutionAndProjectsInPicker()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -31,14 +32,14 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var selection = await ReceiveSelectionAsync(_ => null);
     await buildTask;
 
-    Assert.Contains(selection.Choices, c => c.Display == "Solution");
-    Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectAlpha"));
-    Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectBeta"));
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when picker is dismissed");
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(selection.Choices).Contains(c => c.Display == "Solution");
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("ProjectAlpha"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("ProjectBeta"));
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when picker is dismissed");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
   }
 
-  [Fact]
+  [Test]
   public async Task Build_WithTwoProjects_PersistsDefaultAndBypassesPickerOnSecondCall()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -52,18 +53,18 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     await ReceiveSelectionAsync(req => PickByDisplayContains(req, "ProjectAlpha"));
     var job1 = await ReceiveRunCommandAsync();
     await buildTask1;
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
 
     var buildTask2 = BeginBuild(useDefault: true, useTerminal: true);
     var job2 = await ReceiveRunCommandAsync();
     await buildTask2;
 
-    Assert.Equal(1, SelectionCallCount);
-    Assert.Equal(job1.Command.Arguments, job2.Command.Arguments);
-    Assert.Equal(job1.Command.WorkingDirectory, job2.Command.WorkingDirectory);
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
+    await Assert.That(job2.Command.Arguments).IsEquivalentTo(job1.Command.Arguments, CollectionOrdering.Matching);
+    await Assert.That(job2.Command.WorkingDirectory).IsEqualTo(job1.Command.WorkingDirectory);
   }
 
-  [Fact]
+  [Test]
   public async Task Build_WithPersistedProjectRemovedFromSolution_ClearsDefaultAndShowsPickerAgain()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -78,8 +79,8 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var job1 = await ReceiveRunCommandAsync();
     await buildTask1;
 
-    Assert.Contains("ProjectAlpha", job1.Command.WorkingDirectory);
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(job1.Command.WorkingDirectory).Contains("ProjectAlpha");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
 
     ws.RemoveFromSolution("ProjectAlpha");
 
@@ -88,11 +89,11 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var job2 = await ReceiveRunCommandAsync();
     await buildTask2;
 
-    Assert.Equal(2, SelectionCallCount);
-    Assert.Contains("ProjectBeta", job2.Command.WorkingDirectory);
+    await Assert.That(SelectionCallCount).IsEqualTo(2);
+    await Assert.That(job2.Command.WorkingDirectory).Contains("ProjectBeta");
   }
 
-  [Fact]
+  [Test]
   public async Task Build_WithPersistedProjectMissingOnDisk_ClearsDefaultAndShowsPickerAgain()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -107,8 +108,8 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var job1 = await ReceiveRunCommandAsync();
     await buildTask1;
 
-    Assert.Contains("ProjectAlpha", job1.Command.WorkingDirectory);
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(job1.Command.WorkingDirectory).Contains("ProjectAlpha");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
 
     File.Delete(ws.Project("ProjectAlpha").CsprojPath);
 
@@ -117,11 +118,11 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var job2 = await ReceiveRunCommandAsync();
     await buildTask2;
 
-    Assert.Equal(2, SelectionCallCount);
-    Assert.Contains("ProjectBeta", job2.Command.WorkingDirectory);
+    await Assert.That(SelectionCallCount).IsEqualTo(2);
+    await Assert.That(job2.Command.WorkingDirectory).Contains("ProjectBeta");
   }
 
-  [Fact]
+  [Test]
   public async Task Build_SolutionWithNoProjects_DisplaysErrorAndDoesNotDispatchRunCommand()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -133,10 +134,11 @@ public abstract class WorkspaceBuildProjectTests<TContainer> : WorkspaceBuildTes
     var error = await ReceiveDisplayErrorAsync();
     await buildTask;
 
-    Assert.Equal("No projects found in solution", error);
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when no projects exist");
-    Assert.Equal(0, SelectionCallCount);
+    await Assert.That(error).IsEqualTo("No projects found in solution");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when no projects exist");
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceBuildProjectSdk10Linux : WorkspaceBuildProjectTests<Sdk10LinuxContainer>;

@@ -1,3 +1,4 @@
+
 namespace EasyDotnet.ContainerTests.TestRunner.Fixtures;
 
 /// <summary>
@@ -7,8 +8,8 @@ namespace EasyDotnet.ContainerTests.TestRunner.Fixtures;
 /// </summary>
 public sealed class TestProjectFixtureBuilderSmokeTests
 {
-  [Fact]
-  public void Build_MsTestVsTest_ProducesRunnableAssembly()
+  [Test]
+  public async Task Build_MsTestVsTest_ProducesRunnableAssembly()
   {
     using var fixture = new TestProjectFixtureBuilder()
       .WithName("Smoke.MsTest")
@@ -19,16 +20,16 @@ public sealed class TestProjectFixtureBuilderSmokeTests
       .WithFile("DataRows.cs", TestFixtures.MsTestDataRowDisplayName)
       .Build();
 
-    Assert.True(File.Exists(fixture.CsprojPath), $"csproj missing: {fixture.CsprojPath}");
-    Assert.NotNull(fixture.SolutionPath);
-    Assert.True(File.Exists(fixture.SolutionPath), $"slnx missing: {fixture.SolutionPath}");
+    await Assert.That(File.Exists(fixture.CsprojPath)).IsTrue().Because($"csproj missing: {fixture.CsprojPath}");
+    await Assert.That(fixture.SolutionPath).IsNotNull();
+    await Assert.That(File.Exists(fixture.SolutionPath)).IsTrue().Because($"slnx missing: {fixture.SolutionPath}");
 
     var dllPath = Path.Combine(fixture.ProjectDir, "bin", "Debug", "net8.0", "Smoke.MsTest.dll");
-    Assert.True(File.Exists(dllPath), $"built assembly missing: {dllPath}");
+    await Assert.That(File.Exists(dllPath)).IsTrue().Because($"built assembly missing: {dllPath}");
   }
 
-  [Fact]
-  public void Build_WithoutSolution_SkipsSlnx()
+  [Test]
+  public async Task Build_WithoutSolution_SkipsSlnx()
   {
     using var fixture = new TestProjectFixtureBuilder()
       .WithName("Smoke.NoSln")
@@ -38,10 +39,10 @@ public sealed class TestProjectFixtureBuilderSmokeTests
         .WithClass("C", c => c.WithTestMethod("M")))
       .Build();
 
-    Assert.Null(fixture.SolutionPath);
+    await Assert.That(fixture.SolutionPath).IsNull();
   }
 
-  [Fact]
+  [Test]
   public void Build_WithoutFramework_Throws()
   {
     var builder = new TestProjectFixtureBuilder().WithName("Smoke.NoFramework");

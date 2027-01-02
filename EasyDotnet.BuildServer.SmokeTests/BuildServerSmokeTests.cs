@@ -25,8 +25,8 @@ public sealed class BuildServerSmokeTests
     }
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Diagnostics_Returns_Payload(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -34,13 +34,13 @@ public sealed class BuildServerSmokeTests
 
     var result = await srv.Rpc.InvokeAsync<BuildServerDiagnosticsResponse>("diagnostics/buildserver");
 
-    Assert.NotNull(result);
-    Assert.False(string.IsNullOrWhiteSpace(result.MsBuildVersion));
-    Assert.False(string.IsNullOrWhiteSpace(result.MsBuildPath));
+    await Assert.That(result).IsNotNull();
+    await Assert.That(string.IsNullOrWhiteSpace(result.MsBuildVersion)).IsFalse();
+    await Assert.That(string.IsNullOrWhiteSpace(result.MsBuildPath)).IsFalse();
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Diagnostics_Accepts_MsBuild_WorkingDirectory(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -52,20 +52,20 @@ public sealed class BuildServerSmokeTests
 
     var result = await srv.Rpc.InvokeAsync<BuildServerDiagnosticsResponse>("diagnostics/buildserver");
 
-    Assert.NotNull(result);
-    Assert.False(string.IsNullOrWhiteSpace(result.MsBuildVersion));
-    Assert.False(string.IsNullOrWhiteSpace(result.MsBuildPath));
+    await Assert.That(result).IsNotNull();
+    await Assert.That(string.IsNullOrWhiteSpace(result.MsBuildVersion)).IsFalse();
+    await Assert.That(string.IsNullOrWhiteSpace(result.MsBuildPath)).IsFalse();
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task GetPropertiesBatch_Evaluates_Project(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
     await using var srv = await BuildServerProcess.StartAsync(exe, leadingArgs, TimeSpan.FromSeconds(30));
 
     var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Minimal", "Minimal.csproj");
-    Assert.True(File.Exists(fixture), $"fixture not found: {fixture}");
+    await Assert.That(File.Exists(fixture)).IsTrue().Because($"fixture not found: {fixture}");
 
     var request = new GetProjectPropertiesBatchRequest([fixture], "Debug");
 
@@ -79,7 +79,7 @@ public sealed class BuildServerSmokeTests
       results.Add(r);
     }
 
-    Assert.NotEmpty(results);
-    Assert.All(results, r => Assert.Null(r.Error));
+    await Assert.That(results).IsNotEmpty();
+    await Assert.That(results).All(r => r.Error == null);
   }
 }

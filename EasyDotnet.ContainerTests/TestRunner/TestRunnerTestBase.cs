@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.TestRunner.Fixtures;
 using StreamJsonRpc;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.TestRunner;
 
@@ -81,13 +82,13 @@ public abstract class TestRunnerTestBase<TContainer> : ContainerTestBase<TContai
 
     if (buildFailed.Count > 0)
     {
-      throw new Xunit.Sdk.XunitException(
+      throw new AssertionException(
         "testrunner/initialize reported BuildFailed for: " + string.Join(", ", buildFailed) + ". (This is usually transient container/NuGet flakiness, not a discovery bug)");
     }
 
     if (!_nodes.Values.Any(n => n.Type.Type == NodeTypeNames.Project))
     {
-      throw new Xunit.Sdk.XunitException("testrunner/initialize registered no Project node)");
+      throw new AssertionException("testrunner/initialize registered no Project node)");
     }
   }
 

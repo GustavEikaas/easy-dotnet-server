@@ -4,7 +4,7 @@ using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Workspace.Run;
 using EasyDotnet.IDE.Models.Client;
 using StreamJsonRpc;
-using Xunit.Sdk;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.Aspire;
 
@@ -45,7 +45,7 @@ public abstract class AspireRunTestBase<TContainer> : ContainerTestBase<TContain
     }
     catch (OperationCanceledException)
     {
-      throw new XunitException($"runCommandManaged not received within {RunCommandTimeout.TotalSeconds:0}s.{CollectPendingErrors()}");
+      throw new AssertionException($"runCommandManaged not received within {RunCommandTimeout.TotalSeconds:0}s.{CollectPendingErrors()}");
     }
 
     await Container.Rpc.NotifyWithParameterObjectAsync("processExited", new { job.JobId, exitCode = 0 });
