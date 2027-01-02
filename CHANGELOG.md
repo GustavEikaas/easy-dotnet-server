@@ -2,6 +2,13 @@
 
 Release notes for the `EasyDotnet` dotnet tool, newest first. Every push to `main` publishes the `<Version>` in `EasyDotnet.IDE/EasyDotnet.IDE.csproj`, so each entry is headed by that version.
 
+## 3.6.0
+
+### Changed
+
+- The tool now targets .NET 10 and requires the .NET 10 runtime and SDK.
+- A `global.json` pinning an SDK older than .NET 10 is ignored by the build server.
+
 ## 3.5.0
 
 ### Added
