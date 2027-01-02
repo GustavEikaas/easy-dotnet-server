@@ -98,7 +98,7 @@ A wrapper executable that sits around the user's running process to reuse extern
 
 ## Tech Stack
 
-- **.NET 8+**, C# 12
+- **.NET 10+**, C# 12
 - **[StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc)** — JSON-RPC transport over stdin/stdout
 - **Microsoft NuGet packages** (e.g. `NuGet.ProjectModel`) — for NuGet/package-related features
 - **`EasyDotnet.BuildServer`** — for anything requiring MSBuild APIs

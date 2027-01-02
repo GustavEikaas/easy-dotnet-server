@@ -7,6 +7,6 @@
     <NoWarn>NU1901</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MessagePack" Version="2.5.302" />
+    <PackageReference Include="MessagePack" Version="2.5.315" />
   </ItemGroup>
 </Project>
