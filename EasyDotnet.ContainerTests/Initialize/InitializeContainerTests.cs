@@ -35,14 +35,8 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
     Assert.NotEmpty(response.Capabilities.ServerSentNotifications);
     Assert.Contains("solution/projects-loaded", response.Capabilities.ServerSentNotifications);
 
-    if (Container.SdkMajorVersion == 10)
-    {
-      Assert.True(response.Capabilities.SupportsSingleFileExecution);
-    }
-    else
-    {
-      Assert.False(response.Capabilities.SupportsSingleFileExecution);
-    }
+    // The server requires the .NET 10 SDK, so every container has it.
+    Assert.True(response.Capabilities.SupportsSingleFileExecution);
   }
 
   [Fact]

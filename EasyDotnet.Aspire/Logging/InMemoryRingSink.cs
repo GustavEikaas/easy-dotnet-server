@@ -2,7 +2,7 @@ namespace EasyDotnet.Aspire.Logging;
 
 public sealed class InMemoryRingSink(int capacity)
 {
-  private readonly object _gate = new();
+  private readonly Lock _gate = new();
   private readonly string[] _buffer = new string[capacity];
   private int _head;
   private int _count;

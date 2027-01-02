@@ -10,7 +10,7 @@ public sealed class InMemoryRingSink(int capacity, string? outputTemplate = null
   private const string DefaultOutputTemplate =
       "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}";
 
-  private readonly object _gate = new();
+  private readonly Lock _gate = new();
   private readonly string[] _buffer = new string[capacity];
   private readonly ITextFormatter _formatter = new MessageTemplateTextFormatter(outputTemplate ?? DefaultOutputTemplate);
   private int _head;

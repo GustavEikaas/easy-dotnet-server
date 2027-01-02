@@ -6,33 +6,24 @@ namespace EasyDotnet.ContainerTests.GlobalJson;
 
 /// <summary>
 /// <para>
-/// Verifies that the BuildServer is spawned on the .NET 8 runtime when a workspace
-/// has a global.json pinning .NET 8 and the container defaults to .NET 10.
+/// Verifies that a global.json pinning .NET 8 does not stop the BuildServer from starting
+/// on a machine with both the .NET 8 and .NET 10 SDKs installed.
 /// </para>
 /// <para>
-/// Root cause: BuildHostFactory runs `dotnet exec &lt;BuildServer.dll&gt;` from the tool
-/// install directory (no global.json there).  With &lt;RollForward&gt;LatestMajor&lt;/RollForward&gt;
-/// in BuildServer.csproj the process lands on .NET 10 regardless of the workspace's
-/// global.json — the wrong MSBuild instance is then registered, and NuGet SDK
-/// resolution fails.
+/// The BuildServer targets net10.0, so it cannot run on the .NET 8 runtime. BuildHostFactory
+/// ignores pins below .NET 10 instead of passing --fx-version, and the BuildServer rolls
+/// forward to .NET 10. Pinning it to .NET 8 would crash it on startup (see
+/// <see cref="UnsupportedSdkBuildServerTests"/>).
 /// </para>
 /// <para>
-/// The diagnostics/buildserver endpoint directly exposes Environment.Version.Major
-/// from inside the BuildServer process, making the mismatch immediately observable.
-/// </para>
-/// <para>
-/// #GustavEikaas/easy-dotnet.nvim#901
-/// #GustavEikaas/easy-dotnet-server#357
-/// </para>
-/// <para>
-/// WITHOUT FIX: BuildServer runs on .NET 10 → RuntimeVersionMajor == 10 → assertion fails.
-/// WITH FIX   : BuildServer is spawned with --fx-version pinned to .NET 8 → RuntimeVersionMajor == 8 → passes.
+/// Originally added for #GustavEikaas/easy-dotnet.nvim#901 and #GustavEikaas/easy-dotnet-server#357,
+/// when the BuildServer targeted net8.0 and was pinned to the .NET 8 runtime.
 /// </para>
 /// </summary>
 public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinuxContainer>
 {
   [Fact]
-  public async Task BuildServer_WithGlobalJsonPinningNet8_RunsOnNet8Runtime()
+  public async Task BuildServer_WithGlobalJsonPinningNet8_RunsOnNet10Runtime()
   {
     using var ws = new TempWorkspaceBuilder()
       .WithSolutionX()
@@ -47,7 +38,7 @@ public sealed class GlobalJsonBuildServerTests : ContainerTestBase<MultiSdkLinux
       .InvokeAsync<BuildServerDiagnosticsResponse>("diagnostics/buildserver")
       .WaitAsync(TimeSpan.FromMinutes(2));
 
-    // The BuildServer must run on the .NET 8 runtime as required by global.json.
-    Assert.Equal(8, diagnostics.RuntimeVersionMajor);
+    // The net10.0 BuildServer cannot run on .NET 8, so the pin is ignored for it.
+    Assert.Equal(10, diagnostics.RuntimeVersionMajor);
   }
 }

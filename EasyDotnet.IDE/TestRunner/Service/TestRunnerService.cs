@@ -26,7 +26,7 @@ public class TestRunnerService(
     IClientService clientService,
     ILogger<TestRunnerService> logger)
 {
-  private readonly object _opSync = new();
+  private readonly System.Threading.Lock _opSync = new();
   private CancellationTokenSource? _operationCts;
   private OperationControl? _operationControl;
   private long _operationId;

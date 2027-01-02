@@ -11,7 +11,7 @@ internal sealed class TestRunHandler(
     ILogger<TestRunHandler> logger) : ITestRunEventsHandler
 {
   private readonly HashSet<Guid> _started = [];
-  private readonly object _startedLock = new();
+  private readonly System.Threading.Lock _startedLock = new();
 
   public void HandleLogMessage(TestMessageLevel level, string? message) { }
   public void HandleRawMessage(string rawMessage) { }

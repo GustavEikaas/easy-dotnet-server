@@ -15,7 +15,7 @@ public class NodeRegistry
 
   // Parent → child ids. Writes to _nodes, _children, _leafCount and the native id maps happen
   // under _structureLock, which the private helpers below expect to be held.
-  private readonly object _structureLock = new();
+  private readonly System.Threading.Lock _structureLock = new();
   private readonly Dictionary<string, HashSet<string>> _children = new(StringComparer.Ordinal);
   private int _leafCount;
 

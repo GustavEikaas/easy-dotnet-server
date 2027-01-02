@@ -23,7 +23,7 @@ public class DebugSessionCoordinator(
   private readonly TaskCompletionSource<int?> _debugeeProcessStartedSource = new();
   private readonly TaskCompletionSource _configurationDoneSource = new();
   private readonly TaskCompletionSource _debugSessionStartedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
-  private readonly object _debugSessionStartedLock = new();
+  private readonly Lock _debugSessionStartedLock = new();
   private bool _debugStartSignalSeen;
   private bool _debuggerConfigurationDoneSeen;
   private int _isDisposing;

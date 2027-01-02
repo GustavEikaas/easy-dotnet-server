@@ -17,7 +17,7 @@ public class ProjectGraphService(
   WorkspaceBuildHostManager workspaceBuildHostManager,
   ILogger<ProjectGraphService> logger)
 {
-  private readonly object _sync = new();
+  private readonly Lock _sync = new();
   private ProjectGraphSnapshot? _snapshot;
 
   public ProjectGraphSnapshot? Snapshot

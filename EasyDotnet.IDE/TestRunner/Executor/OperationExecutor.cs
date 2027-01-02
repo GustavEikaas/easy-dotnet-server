@@ -571,7 +571,7 @@ public class OperationExecutor(
     private readonly Dictionary<string, ParentRunState> _statesByParent = new(StringComparer.Ordinal);
     private readonly HashSet<string> _completedLeaves = new(StringComparer.Ordinal);
     private readonly HashSet<string> _runningParents = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
+    private readonly System.Threading.Lock _gate = new();
 
     public ParentStatusAggregator(NodeRegistry registry, DetailStore detailStore, HashSet<string> runningLeafIds)
     {

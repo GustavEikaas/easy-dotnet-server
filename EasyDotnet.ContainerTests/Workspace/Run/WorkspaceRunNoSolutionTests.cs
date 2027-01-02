@@ -60,31 +60,6 @@ public abstract class WorkspaceRunNoSolutionSingleFileTests<TContainer> : Worksp
 }
 
 /// <summary>
-/// Verifies that on SDKs older than 10, a standalone .cs file with no solution or .csproj
-/// triggers a <c>displayError</c> notification and does NOT call <c>runCommandManaged</c>.
-/// </summary>
-public abstract class WorkspaceRunNoSolutionSingleFileLegacySdkTests<TContainer> : WorkspaceRunTestBase<TContainer>
-  where TContainer : ServerContainer, new()
-{
-  [Fact]
-  public async Task Run_WithStandaloneCsFileAndNoProjectsOrSolution_DisplaysErrorOnLegacySdk()
-  {
-    using var ws = new TempWorkspaceBuilder()
-      .SingleFileProject("Hello.cs")
-      .Build();
-
-    await InitializeWorkspaceAsync(ws);
-
-    await BeginRun(filePath: ws.SingleFilePath);
-
-    var errorMessage = await ReceiveDisplayErrorAsync();
-    Assert.False(string.IsNullOrWhiteSpace(errorMessage));
-
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called on a legacy SDK");
-  }
-}
-
-/// <summary>
 /// Verifies that cliArgs are passed through to the generated run command.
 /// </summary>
 public abstract class WorkspaceRunNoSolutionSingleFileWithArgsTests<TContainer> : WorkspaceRunTestBase<TContainer>
@@ -121,7 +96,3 @@ public sealed class WorkspaceRunNoSolutionProjectSdk10Linux : WorkspaceRunNoSolu
 // Single-file execution requires SDK 10+.
 public sealed class WorkspaceRunNoSolutionSingleFileSdk10Linux : WorkspaceRunNoSolutionSingleFileTests<Sdk10LinuxContainer>;
 public sealed class WorkspaceRunNoSolutionSingleFileWithArgsSdk10Linux : WorkspaceRunNoSolutionSingleFileWithArgsTests<Sdk10LinuxContainer>;
-
-// On SDK 8/9 the server must display an error and not attempt to run the file.
-public sealed class WorkspaceRunNoSolutionSingleFileLegacySdk8Linux : WorkspaceRunNoSolutionSingleFileLegacySdkTests<Sdk8LinuxContainer>;
-public sealed class WorkspaceRunNoSolutionSingleFileLegacySdk9Linux : WorkspaceRunNoSolutionSingleFileLegacySdkTests<Sdk9LinuxContainer>;

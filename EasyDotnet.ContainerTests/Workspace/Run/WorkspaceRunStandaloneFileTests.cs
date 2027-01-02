@@ -31,16 +31,8 @@ public abstract class WorkspaceRunStandaloneFileTests<TContainer> : WorkspaceRun
     Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectAlpha"));
     Assert.Contains(selection.Choices, c => c.Display.Contains("ProjectBeta"));
 
-    if (Container.SdkMajorVersion >= 10)
-    {
-      Assert.Equal(3, selection.Choices.Length);
-      Assert.Contains(selection.Choices, c => c.Id == "__singlefile__");
-    }
-    else
-    {
-      Assert.Equal(2, selection.Choices.Length);
-      Assert.DoesNotContain(selection.Choices, c => c.Id == "__singlefile__");
-    }
+    Assert.Equal(3, selection.Choices.Length);
+    Assert.Contains(selection.Choices, c => c.Id == "__singlefile__");
   }
 }
 

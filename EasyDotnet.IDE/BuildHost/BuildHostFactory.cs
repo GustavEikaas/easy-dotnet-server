@@ -145,7 +145,7 @@ public class BuildHostFactory(ILogger<BuildHostFactory> logger, IClientService c
     throw new TimeoutException("Timed out waiting for BuildServer pipe.");
   }
 
-  private const int MinimumSupportedSdkMajor = 8;
+  private const int MinimumSupportedSdkMajor = 10;
 
   private string ResolveFxVersionArg()
   {
@@ -265,10 +265,10 @@ public class BuildHostFactory(ILogger<BuildHostFactory> logger, IClientService c
     public static string GetBuildServerCore()
     {
 #if DEBUG
-      return Path.Join(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "../../../../EasyDotnet.BuildServer/bin/Debug/net8.0/EasyDotnet.BuildServer.dll");
+      return Path.Join(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "../../../../EasyDotnet.BuildServer/bin/Debug/net10.0/EasyDotnet.BuildServer.dll");
 #else
       var basedir = GetBaseDir();
-      return Path.Combine(basedir, "net8.0", "EasyDotnet.BuildServer.dll");
+      return Path.Combine(basedir, "net10.0", "EasyDotnet.BuildServer.dll");
 #endif
     }
 
