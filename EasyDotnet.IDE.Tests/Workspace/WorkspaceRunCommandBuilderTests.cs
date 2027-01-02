@@ -244,6 +244,9 @@ public sealed class WorkspaceRunCommandBuilderTests
         UserProfileRuntimeStorePath: null,
         TargetPlatformIdentifier: null,
         ManagePackageVersionsCentrally: false,
+        DirectoryPackagesPropsPath: null,
+        DirectoryBuildPropsPath: null,
+        DirectoryBuildTargetsPath: null,
         Nullable: true,
         ImplicitUsings: false);
 }

@@ -16,7 +16,9 @@ public interface ICompletionService
 public class CompletionService(
     INugetSearchService nugetSearch,
     ILspProgressReporter progressReporter,
-    ILogger<CompletionService> logger) : ICompletionService
+    ILogger<CompletionService> logger,
+    IProjXWorkspaceHierarchyService? hierarchyService = null,
+    ICentralPackageVersionService? centralPackageVersionService = null) : ICompletionService
 {
   private static readonly Dictionary<string, string[]> ValueCompletions = new(StringComparer.Ordinal)
   {
@@ -49,14 +51,14 @@ public class CompletionService(
       CursorContextKind.Target => Static(GetTargetCompletions()),
       CursorContextKind.InsideElementText => Static(GetInsideElementCompletions(ctx.ElementName)),
       CursorContextKind.InsideStartTag => Static(GetStartTagCompletions(ctx.ParentElementName)),
-      CursorContextKind.InsideAttributeValue => await GetAttributeValueCompletionsAsync(ctx, cancellationToken),
+      CursorContextKind.InsideAttributeValue => await GetAttributeValueCompletionsAsync(doc, ctx, cancellationToken),
       _ => Static([]),
     };
   }
 
   private static CompletionResult Static(CompletionItem[] items) => new(items, false);
 
-  private async Task<CompletionResult> GetAttributeValueCompletionsAsync(CursorContext ctx, CancellationToken cancellationToken)
+  private async Task<CompletionResult> GetAttributeValueCompletionsAsync(CsprojDocument doc, CursorContext ctx, CancellationToken cancellationToken)
   {
     if (ctx.ElementName == "Project" && ctx.AttributeName == "Sdk")
     {
@@ -79,6 +81,24 @@ public class CompletionService(
             {
               return Static([]);
             }
+
+            if (ctx.ElementName == "PackageReference"
+                && await IsCentralPackageManagementEnabledAsync(doc, cancellationToken))
+            {
+              var centralPackages = await GetCentralPackageVersionsAsync(doc, cancellationToken);
+              var centralItems = centralPackages
+                  .Where(p => p.PackageId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                  .Select(p => new CompletionItem
+                  {
+                    Label = p.PackageId,
+                    Kind = CompletionItemKind.Module,
+                    InsertText = p.PackageId,
+                    Detail = p.Version is null ? "central package version" : $"central package version ({p.Version})",
+                  })
+                  .ToArray();
+              return new CompletionResult(centralItems, IsIncomplete: false);
+            }
+
             var hits = await progressReporter.RunWithDelayedProgressAsync(
                 "Searching NuGet",
                 $"Searching packages for '{prefix}'...",
@@ -98,7 +118,8 @@ public class CompletionService(
           }
         case "Version":
           {
-            var packageId = ctx.Attributes?.GetValueOrDefault("Include");
+            var packageId = ctx.Attributes?.GetValueOrDefault("Include")
+              ?? ctx.Attributes?.GetValueOrDefault("Update");
             if (string.IsNullOrWhiteSpace(packageId))
             {
               return Static([]);
@@ -156,6 +177,46 @@ public class CompletionService(
     {
       logger.LogWarning(e, "NuGet completion failed for attribute {attr}", ctx.AttributeName);
       return Static([]);
+    }
+  }
+
+  private async Task<bool> IsCentralPackageManagementEnabledAsync(CsprojDocument doc, CancellationToken cancellationToken)
+  {
+    if (hierarchyService is null || !doc.Uri.IsFile)
+    {
+      return false;
+    }
+
+    try
+    {
+      var hierarchy = await hierarchyService.ResolveAsync(doc.Uri.LocalPath, cancellationToken);
+      return hierarchy.ManagePackageVersionsCentrally
+          && !string.IsNullOrWhiteSpace(hierarchy.DirectoryPackagesPropsPath);
+    }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+      logger.LogWarning(e, "Failed to evaluate central package management state for {path}", doc.Uri.LocalPath);
+      return false;
+    }
+  }
+
+  private async Task<IReadOnlyList<CentralPackageVersionInfo>> GetCentralPackageVersionsAsync(
+      CsprojDocument doc,
+      CancellationToken cancellationToken)
+  {
+    if (centralPackageVersionService is null || !doc.Uri.IsFile)
+    {
+      return [];
+    }
+
+    try
+    {
+      return await centralPackageVersionService.GetPackageVersionsAsync(doc.Uri.LocalPath, cancellationToken);
+    }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+      logger.LogWarning(e, "Failed to read central package versions for {path}", doc.Uri.LocalPath);
+      return [];
     }
   }
 
