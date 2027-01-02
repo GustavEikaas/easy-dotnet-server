@@ -7,7 +7,7 @@ public sealed class LivePickerScope<T> : PickerScope<T>, ILivePickerScope
 {
   private readonly Func<string, CancellationToken, Task<PickerChoice<T>[]>> _queryFactory;
   private readonly ConcurrentDictionary<string, PickerChoice<T>[]> _queryCache = new();
-  private readonly object _ctsLock = new();
+  private readonly Lock _ctsLock = new();
   private CancellationTokenSource? _inFlightCts;
 
   internal LivePickerScope(

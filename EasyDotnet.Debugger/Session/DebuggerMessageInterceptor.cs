@@ -19,7 +19,7 @@ public class DebuggerMessageInterceptor(
   IVariableLocationResolver? variableLocationResolver = null) : IDapMessageInterceptor
 
 {
-  private readonly object _initializeGate = new();
+  private readonly Lock _initializeGate = new();
   private Event? _heldInitializedEvent;
   private bool _initializeResponseForwarded;
 

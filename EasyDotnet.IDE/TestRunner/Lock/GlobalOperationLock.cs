@@ -3,7 +3,7 @@ namespace EasyDotnet.IDE.TestRunner.Lock;
 public class GlobalOperationLock
 {
   private readonly SemaphoreSlim _semaphore = new(1, 1);
-  private readonly object _sync = new();
+  private readonly System.Threading.Lock _sync = new();
   private long _operationIdCounter;
   private long _currentOperationId;
 
