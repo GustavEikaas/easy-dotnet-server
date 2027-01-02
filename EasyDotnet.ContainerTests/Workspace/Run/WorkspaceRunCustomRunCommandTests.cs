@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Scaffold;
+using TUnit.Assertions.Enums;
 
 namespace EasyDotnet.ContainerTests.Workspace.Run;
 
@@ -24,7 +25,7 @@ public abstract class WorkspaceRunCustomRunCommandTests<TContainer> : WorkspaceR
   private Task BeginDebug(bool useDefault = false) =>
     BeginCall(Container.Rpc.WorkspaceDebugAsync(useDefault));
 
-  [Fact]
+  [Test]
   public async Task Run_LibraryWithCustomRunCommand_SurfacesAsRunnableAndRunsCustomCommand()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -40,12 +41,12 @@ public abstract class WorkspaceRunCustomRunCommandTests<TContainer> : WorkspaceR
     await BeginRun();
     var job = await ReceiveRunCommandAsync();
 
-    Assert.Equal(0, SelectionCallCount);
-    Assert.Equal(CustomRunCommand, job.Command.Executable);
-    Assert.Equal(new List<string> { "--from-run-arguments", "alpha", "beta" }, job.Command.Arguments);
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
+    await Assert.That(job.Command.Executable).IsEqualTo(CustomRunCommand);
+    await Assert.That(job.Command.Arguments).IsEquivalentTo(new List<string> { "--from-run-arguments", "alpha", "beta" }, CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task Debug_LibraryWithCustomRunCommand_EvaluatesProjectAsRunnable()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -63,10 +64,11 @@ public abstract class WorkspaceRunCustomRunCommandTests<TContainer> : WorkspaceR
     var selection = await ReceiveSelectionAsync(_ => null);
     await debugTask;
 
-    Assert.Contains(selection.Choices, c => c.Display.Contains("LibraryWithRunCommand"));
-    Assert.Equal(1, SelectionCallCount);
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when the picker is dismissed");
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("LibraryWithRunCommand"));
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when the picker is dismissed");
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceRunCustomRunCommandSdk10Linux : WorkspaceRunCustomRunCommandTests<Sdk10LinuxContainer>;

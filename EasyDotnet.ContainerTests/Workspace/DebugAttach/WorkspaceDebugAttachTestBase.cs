@@ -4,7 +4,7 @@ using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Workspace.Run;
 using EasyDotnet.IDE.Models.Client;
 using StreamJsonRpc;
-using Xunit.Sdk;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.Workspace.DebugAttach;
 
@@ -137,7 +137,7 @@ public abstract class WorkspaceDebugAttachTestBase<TContainer> : ContainerTestBa
       await Task.Delay(100);
     }
 
-    throw new XunitException(
+    throw new AssertionException(
       $"Timed out after {ProcessExitTimeout.TotalSeconds:0}s waiting for {projectName} to disappear from debug-attach picker.{CollectPendingErrors()}");
   }
 
@@ -163,7 +163,7 @@ public abstract class WorkspaceDebugAttachTestBase<TContainer> : ContainerTestBa
       : await Task.WhenAny(pickerTask, errorTask, timeoutTask);
 
     if (winner == timeoutTask)
-      throw new XunitException(
+      throw new AssertionException(
         $"Timed out after {PickerTimeout.TotalSeconds:0}s waiting for picker/pick or displayError.{CollectPendingErrors()}");
 
     if (winner == scope)
@@ -192,7 +192,7 @@ public abstract class WorkspaceDebugAttachTestBase<TContainer> : ContainerTestBa
         return (null, errorTask.Result);
 
       await scope;
-      throw new XunitException(
+      throw new AssertionException(
         $"RPC scope completed before picker/pick or displayError arrived.{CollectPendingErrors()}");
     }
 

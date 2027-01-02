@@ -1,5 +1,6 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.Scaffold;
+using TUnit.Assertions.Enums;
 
 namespace EasyDotnet.ContainerTests.Workspace.Build;
 
@@ -12,7 +13,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Build;
 public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Build_TerminalMode_AppendsBuildArgsAfterTarget()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -24,18 +25,18 @@ public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTe
     var job = await ReceiveRunCommandAsync();
     await buildTask;
 
-    Assert.Equal("dotnet", job.Command.Executable);
-    Assert.Equal("build", job.Command.Arguments[0]);
-    Assert.Contains(job.Command.Arguments, a => a.Contains("AppAlpha.csproj"));
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("build");
+    await Assert.That(job.Command.Arguments).Contains(a => a.Contains("AppAlpha.csproj"));
 
     // buildArgs must reach the process as separate argv entries, one blob is an unknown switch
     var targetIndex = job.Command.Arguments.FindIndex(a => a.Contains("AppAlpha.csproj"));
     var buildArgsIndex = CommandArguments.IndexOfSequence(job.Command.Arguments, "-v", "minimal", "-p:Foo=Bar");
-    Assert.True(buildArgsIndex > targetIndex, "buildArgs must follow the build target path");
-    Assert.Equal(ws.Project("AppAlpha").Dir, job.Command.WorkingDirectory);
+    await Assert.That(buildArgsIndex > targetIndex).IsTrue().Because("buildArgs must follow the build target path");
+    await Assert.That(job.Command.WorkingDirectory).IsEqualTo(ws.Project("AppAlpha").Dir);
   }
 
-  [Fact]
+  [Test]
   public async Task Build_TerminalMode_WithConfiguration_PassesItOnce()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -47,10 +48,10 @@ public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTe
     var job = await ReceiveRunCommandAsync();
     await buildTask;
 
-    Assert.Equal(["-c", "Release"], job.Command.Arguments.Where(a => a is "-c" or "Release" or "Debug"));
+    await Assert.That(job.Command.Arguments.Where(a => a is "-c" or "Release" or "Debug")).IsEquivalentTo(["-c", "Release"], CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task Build_TerminalMode_WhenBuildArgsSpecifyConfiguration_DoesNotAddASecondOne()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -62,11 +63,11 @@ public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTe
     var job = await ReceiveRunCommandAsync();
     await buildTask;
 
-    Assert.Equal(1, job.Command.Arguments.Count(a => a == "-c"));
-    Assert.DoesNotContain("Debug", job.Command.Arguments);
+    await Assert.That(job.Command.Arguments.Count(a => a == "-c")).IsEqualTo(1);
+    await Assert.That(job.Command.Arguments).DoesNotContain("Debug");
   }
 
-  [Fact]
+  [Test]
   public async Task Build_TerminalMode_WhenProcessFails_DisplaysErrorWithExitCode()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -79,10 +80,10 @@ public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTe
     var error = await ReceiveDisplayErrorAsync();
     await buildTask;
 
-    Assert.Equal("Build failed for AppAlpha.csproj (exit code 23)", error);
+    await Assert.That(error).IsEqualTo("Build failed for AppAlpha.csproj (exit code 23)");
   }
 
-  [Fact]
+  [Test]
   public async Task BuildSolution_TerminalMode_BuildsSolutionWithoutPicker()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -96,13 +97,14 @@ public abstract class WorkspaceBuildTerminalTests<TContainer> : WorkspaceBuildTe
     var job = await ReceiveRunCommandAsync();
     await buildTask;
 
-    Assert.Equal(0, SelectionCallCount);
-    Assert.Equal("dotnet", job.Command.Executable);
-    Assert.Equal("build", job.Command.Arguments[0]);
-    Assert.Contains(ws.SolutionPath!, job.Command.Arguments);
-    Assert.Contains("-p:Deterministic=true", job.Command.Arguments);
-    Assert.Equal(Path.GetDirectoryName(ws.SolutionPath!)!, job.Command.WorkingDirectory);
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("build");
+    await Assert.That(job.Command.Arguments).Contains(ws.SolutionPath!);
+    await Assert.That(job.Command.Arguments).Contains("-p:Deterministic=true");
+    await Assert.That(job.Command.WorkingDirectory).IsEqualTo(Path.GetDirectoryName(ws.SolutionPath!)!);
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceBuildTerminalSdk10Linux : WorkspaceBuildTerminalTests<Sdk10LinuxContainer>;

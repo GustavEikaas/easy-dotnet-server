@@ -11,7 +11,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Run;
 public abstract class WorkspaceRunNoSolutionProjectTests<TContainer> : WorkspaceRunTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Run_WithCsprojFilesAndNoSolution_DiscoversBothProjectsInPicker()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -26,8 +26,8 @@ public abstract class WorkspaceRunNoSolutionProjectTests<TContainer> : Workspace
     var selection = await ReceiveSelectionAsync(_ => null);
     await runTask;
 
-    Assert.Contains(selection.Choices, c => c.Display.Contains("AppAlpha"));
-    Assert.Contains(selection.Choices, c => c.Display.Contains("AppBeta"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("AppAlpha"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("AppBeta"));
   }
 }
 
@@ -39,7 +39,7 @@ public abstract class WorkspaceRunNoSolutionProjectTests<TContainer> : Workspace
 public abstract class WorkspaceRunNoSolutionSingleFileTests<TContainer> : WorkspaceRunTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Run_WithStandaloneCsFileAndNoProjectsOrSolution_RunsAsScript()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -52,10 +52,8 @@ public abstract class WorkspaceRunNoSolutionSingleFileTests<TContainer> : Worksp
 
     var job = await ReceiveRunCommandAsync();
 
-    Assert.True(
-      job.Command.Executable.Contains("Hello", StringComparison.OrdinalIgnoreCase)
-      || job.Command.Arguments.Any(a => a.EndsWith("Hello.dll", StringComparison.OrdinalIgnoreCase)),
-      "Expected the generated single-file output to be used as either the executable or the dotnet exec target.");
+    await Assert.That(job.Command.Executable.Contains("Hello", StringComparison.OrdinalIgnoreCase)
+      || job.Command.Arguments.Any(a => a.EndsWith("Hello.dll", StringComparison.OrdinalIgnoreCase))).IsTrue().Because("Expected the generated single-file output to be used as either the executable or the dotnet exec target.");
   }
 }
 
@@ -65,7 +63,7 @@ public abstract class WorkspaceRunNoSolutionSingleFileTests<TContainer> : Worksp
 public abstract class WorkspaceRunNoSolutionSingleFileWithArgsTests<TContainer> : WorkspaceRunTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Run_WithStandaloneCsFileAndCliArgs_PassesThroughArgsSeparatedByDashDash()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -82,17 +80,22 @@ public abstract class WorkspaceRunNoSolutionSingleFileWithArgsTests<TContainer> 
     var arg1Index = args.IndexOf("user-arg1");
     var arg2Index = args.IndexOf("user-arg2");
 
-    Assert.True(arg1Index >= 0, "Expected user-arg1 in Arguments");
-    Assert.True(arg2Index >= 0, "Expected user-arg2 in Arguments");
+    await Assert.That(arg1Index >= 0).IsTrue().Because("Expected user-arg1 in Arguments");
+    await Assert.That(arg2Index >= 0).IsTrue().Because("Expected user-arg2 in Arguments");
 
-    Assert.Equal(arg1Index + 1, arg2Index);
+    await Assert.That(arg2Index).IsEqualTo(arg1Index + 1);
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceRunNoSolutionProjectSdk8Linux : WorkspaceRunNoSolutionProjectTests<Sdk8LinuxContainer>;
+[InheritsTests]
 public sealed class WorkspaceRunNoSolutionProjectSdk9Linux : WorkspaceRunNoSolutionProjectTests<Sdk9LinuxContainer>;
+[InheritsTests]
 public sealed class WorkspaceRunNoSolutionProjectSdk10Linux : WorkspaceRunNoSolutionProjectTests<Sdk10LinuxContainer>;
 
 // Single-file execution requires SDK 10+.
+[InheritsTests]
 public sealed class WorkspaceRunNoSolutionSingleFileSdk10Linux : WorkspaceRunNoSolutionSingleFileTests<Sdk10LinuxContainer>;
+[InheritsTests]
 public sealed class WorkspaceRunNoSolutionSingleFileWithArgsSdk10Linux : WorkspaceRunNoSolutionSingleFileWithArgsTests<Sdk10LinuxContainer>;

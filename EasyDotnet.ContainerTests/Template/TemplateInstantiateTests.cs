@@ -11,7 +11,7 @@ namespace EasyDotnet.ContainerTests.Template;
 public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiateTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task GetTemplateParameters_AlwaysIncludesAddToSolutionParam()
   {
     using var ws = new TempWorkspaceBuilder().WithSolutionX().Build();
@@ -21,12 +21,12 @@ public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiate
     var parameters = await GetTemplateParametersAsync(template.Identity).WaitAsync(TimeSpan.FromMinutes(3));
 
     var addToSolutionParam = parameters.FirstOrDefault(p => p.Name == EasyDotnetAddToSolutionPostActionHandler.ParameterKey);
-    Assert.NotNull(addToSolutionParam);
-    Assert.Equal("bool", addToSolutionParam.DataType);
-    Assert.Equal("true", addToSolutionParam.DefaultValue);
+    await Assert.That(addToSolutionParam).IsNotNull();
+    await Assert.That(addToSolutionParam.DataType).IsEqualTo("bool");
+    await Assert.That(addToSolutionParam.DefaultValue).IsEqualTo("true");
   }
 
-  [Fact]
+  [Test]
   public async Task ConsoleTemplate_AddToSolution_True_AddsProjectToSolution()
   {
     using var ws = new TempWorkspaceBuilder().WithSolutionX().Build();
@@ -43,10 +43,10 @@ public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiate
         .WaitAsync(TimeSpan.FromMinutes(3));
 
     var slnContent = await File.ReadAllTextAsync(ws.SolutionPath!);
-    Assert.Contains("MyConsoleApp", slnContent);
+    await Assert.That(slnContent).Contains("MyConsoleApp");
   }
 
-  [Fact]
+  [Test]
   public async Task ConsoleTemplate_AddToSolution_False_DoesNotAddProjectToSolution()
   {
     using var ws = new TempWorkspaceBuilder().WithSolutionX().Build();
@@ -63,10 +63,10 @@ public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiate
         .WaitAsync(TimeSpan.FromMinutes(3));
 
     var slnContent = await File.ReadAllTextAsync(ws.SolutionPath!);
-    Assert.DoesNotContain("MyConsoleApp", slnContent);
+    await Assert.That(slnContent).DoesNotContain("MyConsoleApp");
   }
 
-  [Fact]
+  [Test]
   public async Task ClasslibTemplate_AddToSolution_True_AddsProjectToSolution()
   {
     using var ws = new TempWorkspaceBuilder().WithSolutionX().Build();
@@ -83,10 +83,10 @@ public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiate
         .WaitAsync(TimeSpan.FromMinutes(3));
 
     var slnContent = await File.ReadAllTextAsync(ws.SolutionPath!);
-    Assert.Contains("MyLibrary", slnContent);
+    await Assert.That(slnContent).Contains("MyLibrary");
   }
 
-  [Fact]
+  [Test]
   public async Task NoSolution_AddToSolution_True_DoesNotThrow()
   {
     // No solution — handler must be a silent no-op.
@@ -106,6 +106,9 @@ public abstract class TemplateInstantiateTests<TContainer> : TemplateInstantiate
   }
 }
 
+[InheritsTests]
 public sealed class TemplateInstantiateSdk8Linux : TemplateInstantiateTests<Sdk8LinuxContainer>;
+[InheritsTests]
 public sealed class TemplateInstantiateSdk9Linux : TemplateInstantiateTests<Sdk9LinuxContainer>;
+[InheritsTests]
 public sealed class TemplateInstantiateSdk10Linux : TemplateInstantiateTests<Sdk10LinuxContainer>;

@@ -1,7 +1,7 @@
 using System.Threading.Channels;
 using EasyDotnet.ContainerTests.Scaffold;
 using StreamJsonRpc;
-using Xunit.Sdk;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.Docker;
 
@@ -10,7 +10,7 @@ namespace EasyDotnet.ContainerTests.Docker;
 /// Sets <see cref="ServerContainer.RpcConfigurator"/> via <see cref="ConfigureRpc"/> before
 /// starting the container so reverse-request handlers are registered before the first message.
 /// </summary>
-public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
+public abstract class ContainerTestBase<TContainer> : IAsyncDisposable
   where TContainer : ServerContainer, new()
 {
   private static readonly TestClientInfo DefaultClientInfo = new("test", "3.0.0");
@@ -20,13 +20,14 @@ public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
 
   protected TContainer Container { get; } = new();
 
+  [Before(Test)]
   public Task InitializeAsync()
   {
     Container.RpcConfigurator = ConfigureRpc;
     return Container.StartAsync();
   }
 
-  public async Task DisposeAsync() => await Container.DisposeAsync();
+  public ValueTask DisposeAsync() => Container.DisposeAsync();
 
   /// <summary>Override to register reverse-request handlers on the RPC connection.</summary>
   protected virtual void ConfigureRpc(JsonRpc rpc) { }
@@ -85,7 +86,7 @@ public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
         catch (TimeoutException)
         {
           await scope;
-          throw new XunitException(
+          throw new AssertionException(
             $"RPC scope completed without sending {name}.{collectDiagnostics()}");
         }
       }
@@ -98,7 +99,7 @@ public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
         return await readTask;
 
       if (winner == timeoutTask)
-        throw new XunitException(
+        throw new AssertionException(
           $"Timed out after {FormatTimeout(timeout)} waiting for {name}.{collectDiagnostics()}");
 
       if (readTask.IsCompletedSuccessfully)
@@ -111,7 +112,7 @@ public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
       catch (TimeoutException)
       {
         await scope;
-        throw new XunitException(
+        throw new AssertionException(
           $"RPC scope completed without sending {name}.{collectDiagnostics()}");
       }
     }
@@ -122,7 +123,7 @@ public abstract class ContainerTestBase<TContainer> : IAsyncLifetime
     }
     catch (TimeoutException)
     {
-      throw new XunitException(
+      throw new AssertionException(
         $"{name} not received within {FormatTimeout(timeout)}.{collectDiagnostics()}");
     }
   }

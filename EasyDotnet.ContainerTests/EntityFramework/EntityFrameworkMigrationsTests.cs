@@ -1,8 +1,10 @@
+using TUnit.Assertions.Enums;
+
 namespace EasyDotnet.ContainerTests.EntityFramework;
 
 public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfFakeDotnetSdk10LinuxContainer>
 {
-  [Fact]
+  [Test]
   public async Task ListMigrations_OpensTimestampedMigrationFile()
   {
     using var ws = CreateEfWorkspace();
@@ -16,14 +18,14 @@ public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfF
     var openBuffer = await ReceiveOpenBufferAsync();
     await listTask;
 
-    Assert.Equal(MigrationId, picker.Choices[0].Id);
-    Assert.Equal(InitialMigrationId, picker.Choices[1].Id);
-    Assert.Contains(picker.Choices, c => c.Id == MigrationId);
-    Assert.Equal(expectedPath, openBuffer.Path);
-    Assert.True(File.Exists(openBuffer.Path), $"Expected openBuffer path to exist: {openBuffer.Path}");
+    await Assert.That(picker.Choices[0].Id).IsEqualTo(MigrationId);
+    await Assert.That(picker.Choices[1].Id).IsEqualTo(InitialMigrationId);
+    await Assert.That(picker.Choices).Contains(c => c.Id == MigrationId);
+    await Assert.That(openBuffer.Path).IsEqualTo(expectedPath);
+    await Assert.That(File.Exists(openBuffer.Path)).IsTrue().Because($"Expected openBuffer path to exist: {openBuffer.Path}");
   }
 
-  [Fact]
+  [Test]
   public async Task ListMigrations_WithNoMigrations_DisplaysMessageAndDoesNotShowPicker()
   {
     using var ws = CreateEfWorkspace(emptyMigrations: true);
@@ -33,11 +35,11 @@ public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfF
 
     var message = await ReceiveDisplayMessageAsync();
 
-    Assert.Equal("No migrations found", message);
-    Assert.True(PickerNotReceived(), "picker/pick must not be called when there are no migrations");
+    await Assert.That(message).IsEqualTo("No migrations found");
+    await Assert.That(PickerNotReceived()).IsTrue().Because("picker/pick must not be called when there are no migrations");
   }
 
-  [Fact]
+  [Test]
   public async Task ApplyMigration_RunsDatabaseUpdateForSelectedMigrationId()
   {
     using var ws = CreateEfWorkspace();
@@ -45,20 +47,18 @@ public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfF
 
     await BeginApplyMigration();
     var job = await ReceiveRunCommandAsync();
-    var migrationPrompt = Assert.Single(
-      PromptSelectionRequests,
-      request => request.Prompt == "Select migration to apply");
+    var migrationPrompt = await Assert.That(PromptSelectionRequests).HasSingleItem(request => request.Prompt == "Select migration to apply");
 
-    Assert.Equal(MigrationId, migrationPrompt.Choices[0].Id);
-    Assert.Equal(InitialMigrationId, migrationPrompt.Choices[1].Id);
-    Assert.Equal("dotnet-ef", job.Command.Executable);
-    Assert.Equal("database", job.Command.Arguments[0]);
-    Assert.Equal("update", job.Command.Arguments[1]);
-    Assert.Equal(MigrationId, job.Command.Arguments[2]);
-    Assert.Contains("--no-build", job.Command.Arguments);
+    await Assert.That(migrationPrompt.Choices[0].Id).IsEqualTo(MigrationId);
+    await Assert.That(migrationPrompt.Choices[1].Id).IsEqualTo(InitialMigrationId);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet-ef");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("database");
+    await Assert.That(job.Command.Arguments[1]).IsEqualTo("update");
+    await Assert.That(job.Command.Arguments[2]).IsEqualTo(MigrationId);
+    await Assert.That(job.Command.Arguments).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task AddMigration_PromptsForNameAndRunsMigrationsAdd()
   {
     using var ws = CreateEfWorkspace();
@@ -68,12 +68,12 @@ public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfF
     await BeginAddMigration();
     var job = await ReceiveRunCommandAsync();
 
-    Assert.Equal("dotnet-ef", job.Command.Executable);
-    Assert.Equal(["migrations", "add", "AddAuditLog"], job.Command.Arguments[..3]);
-    Assert.Contains("--no-build", job.Command.Arguments);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet-ef");
+    await Assert.That(job.Command.Arguments[..3]).IsEquivalentTo(["migrations", "add", "AddAuditLog"], CollectionOrdering.Matching);
+    await Assert.That(job.Command.Arguments).Contains("--no-build");
   }
 
-  [Fact]
+  [Test]
   public async Task RemoveMigration_RunsMigrationsRemove()
   {
     using var ws = CreateEfWorkspace();
@@ -82,8 +82,8 @@ public sealed class EntityFrameworkMigrationsTests : EntityFrameworkTestBase<EfF
     await BeginRemoveMigration();
     var job = await ReceiveRunCommandAsync();
 
-    Assert.Equal("dotnet-ef", job.Command.Executable);
-    Assert.Equal(["migrations", "remove"], job.Command.Arguments[..2]);
-    Assert.Contains("--no-build", job.Command.Arguments);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet-ef");
+    await Assert.That(job.Command.Arguments[..2]).IsEquivalentTo(["migrations", "remove"], CollectionOrdering.Matching);
+    await Assert.That(job.Command.Arguments).Contains("--no-build");
   }
 }

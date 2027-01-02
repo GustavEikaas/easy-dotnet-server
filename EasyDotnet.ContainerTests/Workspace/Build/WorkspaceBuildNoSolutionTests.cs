@@ -12,7 +12,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Build;
 public abstract class WorkspaceBuildNoSolutionTests<TContainer> : WorkspaceBuildTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Build_WithSingleProjectAndNoSolution_AutoSelectsWithoutPicker()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -24,13 +24,13 @@ public abstract class WorkspaceBuildNoSolutionTests<TContainer> : WorkspaceBuild
     var job = await ReceiveRunCommandAsync();
     await buildTask;
 
-    Assert.Equal(0, SelectionCallCount);
-    Assert.Equal("dotnet", job.Command.Executable);
-    Assert.Equal("build", job.Command.Arguments[0]);
-    Assert.Contains(job.Command.Arguments, a => a.Contains("AppAlpha.csproj"));
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
+    await Assert.That(job.Command.Executable).IsEqualTo("dotnet");
+    await Assert.That(job.Command.Arguments[0]).IsEqualTo("build");
+    await Assert.That(job.Command.Arguments).Contains(a => a.Contains("AppAlpha.csproj"));
   }
 
-  [Fact]
+  [Test]
   public async Task Build_WithMultipleProjectsAndNoSolution_ShowsPicker()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -43,13 +43,13 @@ public abstract class WorkspaceBuildNoSolutionTests<TContainer> : WorkspaceBuild
     var selection = await ReceiveSelectionAsync(_ => null);
     await buildTask;
 
-    Assert.Contains(selection.Choices, c => c.Display.Contains("AppAlpha"));
-    Assert.Contains(selection.Choices, c => c.Display.Contains("AppBeta"));
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when picker is dismissed");
-    Assert.Equal(1, SelectionCallCount);
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("AppAlpha"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("AppBeta"));
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when picker is dismissed");
+    await Assert.That(SelectionCallCount).IsEqualTo(1);
   }
 
-  [Fact]
+  [Test]
   public async Task Build_WithNoProjectsAndNoSolution_DisplaysError()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -61,10 +61,11 @@ public abstract class WorkspaceBuildNoSolutionTests<TContainer> : WorkspaceBuild
     var error = await ReceiveDisplayErrorAsync();
     await buildTask;
 
-    Assert.Equal("No project files found", error);
-    Assert.True(RunCommandNotReceived(), "runCommandManaged must not be called when no projects exist");
-    Assert.Equal(0, SelectionCallCount);
+    await Assert.That(error).IsEqualTo("No project files found");
+    await Assert.That(RunCommandNotReceived()).IsTrue().Because("runCommandManaged must not be called when no projects exist");
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceBuildNoSolutionSdk10Linux : WorkspaceBuildNoSolutionTests<Sdk10LinuxContainer>;

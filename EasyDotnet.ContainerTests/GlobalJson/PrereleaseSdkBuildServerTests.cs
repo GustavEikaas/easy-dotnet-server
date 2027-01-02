@@ -22,7 +22,7 @@ namespace EasyDotnet.ContainerTests.GlobalJson;
 /// </summary>
 public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdkLinuxContainer>
 {
-  [Fact]
+  [Test]
   public async Task BuildServer_WithoutGlobalJson_BuildsPreviewTargetFramework()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -30,11 +30,11 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
       .Build();
     await InitializeWorkspaceAsync(ws);
 
-    Assert.Equal(11, (await GetDiagnosticsAsync()).RuntimeVersionMajor);
+    await Assert.That((await GetDiagnosticsAsync()).RuntimeVersionMajor).IsEqualTo(11);
     await AssertBuildSucceedsAsync();
   }
 
-  [Fact]
+  [Test]
   public async Task BuildServer_WithoutGlobalJson_BuildsStableTargetFramework()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -45,7 +45,7 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
     await AssertBuildSucceedsAsync();
   }
 
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonPinningStable_RunsOnStableRuntime()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -54,11 +54,11 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
       .Build();
     await InitializeWorkspaceAsync(ws);
 
-    Assert.Equal(10, (await GetDiagnosticsAsync()).RuntimeVersionMajor);
+    await Assert.That((await GetDiagnosticsAsync()).RuntimeVersionMajor).IsEqualTo(10);
     await AssertBuildSucceedsAsync();
   }
 
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonPinningRc_RunsOnRcRuntime()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -67,11 +67,11 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
       .Build();
     await InitializeWorkspaceAsync(ws);
 
-    Assert.Equal(11, (await GetDiagnosticsAsync()).RuntimeVersionMajor);
+    await Assert.That((await GetDiagnosticsAsync()).RuntimeVersionMajor).IsEqualTo(11);
     await AssertBuildSucceedsAsync();
   }
 
-  [Fact]
+  [Test]
   public async Task BuildServer_WithGlobalJsonDisallowingPrerelease_BuildsStableTargetFramework()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -80,7 +80,7 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
       .Build();
     await InitializeWorkspaceAsync(ws);
 
-    Assert.Equal(10, (await GetDiagnosticsAsync()).RuntimeVersionMajor);
+    await Assert.That((await GetDiagnosticsAsync()).RuntimeVersionMajor).IsEqualTo(10);
     await AssertBuildSucceedsAsync();
   }
 
@@ -97,6 +97,6 @@ public sealed class PrereleaseSdkBuildServerTests : WorkspaceBuildTestBase<RcSdk
     if (TryReceiveQuickFixSet(out var errors))
       Assert.Fail($"Build failed:\n{string.Join("\n", errors.Select(i => i.Text))}");
 
-    Assert.Equal("Build succeeded.", await ReceiveDisplayMessageAsync());
+    await Assert.That(await ReceiveDisplayMessageAsync()).IsEqualTo("Build succeeded.");
   }
 }

@@ -14,7 +14,7 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
   protected override void ConfigureRpc(JsonRpc rpc) =>
     rpc.AddLocalRpcTarget(new RpcHandlers(this), new JsonRpcTargetOptions { DisposeOnDisconnect = false });
 
-  [Fact]
+  [Test]
   public async Task Initialize_WithScaffoldedSolution_ReturnsCapabilities()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -26,20 +26,19 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
     var response = await InitializeWorkspaceAsync(ws);
 
 
-    Assert.NotNull(response);
-    Assert.NotNull(response.ServerInfo);
-    Assert.False(string.IsNullOrWhiteSpace(response.ServerInfo.Name));
-    Assert.True(Version.TryParse(response.ServerInfo.Version, out _),
-      $"ServerInfo.Version '{response.ServerInfo.Version}' is not a valid version string");
-    Assert.NotEmpty(response.Capabilities.Routes);
-    Assert.NotEmpty(response.Capabilities.ServerSentNotifications);
-    Assert.Contains("solution/projects-loaded", response.Capabilities.ServerSentNotifications);
+    await Assert.That(response).IsNotNull();
+    await Assert.That(response.ServerInfo).IsNotNull();
+    await Assert.That(string.IsNullOrWhiteSpace(response.ServerInfo.Name)).IsFalse();
+    await Assert.That(Version.TryParse(response.ServerInfo.Version, out _)).IsTrue().Because($"ServerInfo.Version '{response.ServerInfo.Version}' is not a valid version string");
+    await Assert.That(response.Capabilities.Routes).IsNotEmpty();
+    await Assert.That(response.Capabilities.ServerSentNotifications).IsNotEmpty();
+    await Assert.That(response.Capabilities.ServerSentNotifications).Contains("solution/projects-loaded");
 
     // The server requires the .NET 10 SDK, so every container has it.
-    Assert.True(response.Capabilities.SupportsSingleFileExecution);
+    await Assert.That(response.Capabilities.SupportsSingleFileExecution).IsTrue();
   }
 
-  [Fact]
+  [Test]
   public async Task Initialize_WithScaffoldedSolution_NotifiesWhenProjectsLoaded()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -53,7 +52,7 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
     await _projectsLoaded.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(3));
   }
 
-  [Fact]
+  [Test]
   public async Task Initialize_WithoutSolution_DoesNotNotifyProjectsLoaded()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -65,7 +64,7 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
     var readTask = _projectsLoaded.Reader.ReadAsync().AsTask();
     var completed = await Task.WhenAny(readTask, Task.Delay(TimeSpan.FromSeconds(3)));
 
-    Assert.NotSame(readTask, completed);
+    await Assert.That(completed).IsNotSameReferenceAs(readTask);
   }
 
   private sealed record TestSolutionProjectsLoadedNotification();
@@ -81,6 +80,9 @@ public abstract class InitializeContainerTests<TContainer> : ContainerTestBase<T
   }
 }
 
+[InheritsTests]
 public sealed class InitializeSdk8Linux : InitializeContainerTests<Sdk8LinuxContainer>;
+[InheritsTests]
 public sealed class InitializeSdk9Linux : InitializeContainerTests<Sdk9LinuxContainer>;
+[InheritsTests]
 public sealed class InitializeSdk10Linux : InitializeContainerTests<Sdk10LinuxContainer>;

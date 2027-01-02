@@ -19,51 +19,44 @@ public class InitializeTests
 {
   public static readonly TestClientInfo DummyTestInfo = new("test", "3.0.0");
 
-  [Fact]
+  [Test]
   public async Task InitializeShouldPass()
   {
     using var server = RpcTestServerInstantiator.GetUninitializedStreamServer();
 
     var res = await server.InvokeWithParameterObjectAsync<TestInitializeResponse>("initialize", new List<TestInitializeRequest>() { new(new TestClientInfo("test", "3.0.0"), new TestProjectInfo(Path.GetTempPath())) });
 
-    Assert.NotNull(res);
-    Assert.NotNull(res.ServerInfo);
-    Assert.False(string.IsNullOrWhiteSpace(res.ServerInfo.Name), "ServerInfo.Name should not be null or empty");
-    Assert.True(
-        Version.TryParse(res.ServerInfo.Version, out _),
-        $"ServerInfo.Version '{res.ServerInfo.Version}' is not a valid version string"
-    );
-    Assert.NotNull(res.Capabilities);
-    Assert.NotNull(res.Capabilities.Routes);
-    Assert.NotEmpty(res.Capabilities.Routes);
-    Assert.All(res.Capabilities.Routes, route =>
-        Assert.False(string.IsNullOrWhiteSpace(route), "Routes must not contain null or empty values")
-    );
-    Assert.NotNull(res.Capabilities.ServerSentNotifications);
-    Assert.NotEmpty(res.Capabilities.ServerSentNotifications);
-    Assert.Contains("solution/projects-loaded", res.Capabilities.ServerSentNotifications);
-    Assert.All(res.Capabilities.ServerSentNotifications, notification =>
-        Assert.False(string.IsNullOrWhiteSpace(notification), "ServerSentNotifications must not contain null or empty values")
-    );
+    await Assert.That(res).IsNotNull();
+    await Assert.That(res.ServerInfo).IsNotNull();
+    await Assert.That(string.IsNullOrWhiteSpace(res.ServerInfo.Name)).IsFalse().Because("ServerInfo.Name should not be null or empty");
+    await Assert.That(Version.TryParse(res.ServerInfo.Version, out _)).IsTrue().Because($"ServerInfo.Version '{res.ServerInfo.Version}' is not a valid version string");
+    await Assert.That(res.Capabilities).IsNotNull();
+    await Assert.That(res.Capabilities.Routes).IsNotNull();
+    await Assert.That(res.Capabilities.Routes).IsNotEmpty();
+    await Assert.That(res.Capabilities.Routes).All(route => !string.IsNullOrWhiteSpace(route)).Because("Routes must not contain null or empty values");
+    await Assert.That(res.Capabilities.ServerSentNotifications).IsNotNull();
+    await Assert.That(res.Capabilities.ServerSentNotifications).IsNotEmpty();
+    await Assert.That(res.Capabilities.ServerSentNotifications).Contains("solution/projects-loaded");
+    await Assert.That(res.Capabilities.ServerSentNotifications).All(notification => !string.IsNullOrWhiteSpace(notification)).Because("ServerSentNotifications must not contain null or empty values");
   }
 
-  [Fact]
+  [Test]
   public async Task InitializeWithInvalidClientVersionShouldFail()
   {
     using var server = RpcTestServerInstantiator.GetUninitializedStreamServer();
 
     var ex = await Assert.ThrowsAsync<RemoteMethodNotFoundException>(async () => await server.InvokeWithParameterObjectAsync<RemoteMethodNotFoundException>("initialize", new List<TestInitializeRequest>() { new(new("test", "abc"), new TestProjectInfo(Path.GetTempPath())) }));
 
-    Assert.Contains("Unable to find method 'initialize", ex.Message, StringComparison.OrdinalIgnoreCase);
+    await Assert.That(ex!.Message).Contains("Unable to find method 'initialize", StringComparison.OrdinalIgnoreCase);
   }
 
-  [Fact]
+  [Test]
   public async Task InitializeWithInvalidDirectoryShouldFail()
   {
     using var server = RpcTestServerInstantiator.GetUninitializedStreamServer();
 
     var ex = await Assert.ThrowsAsync<RemoteInvocationException>(async () => await server.InvokeWithParameterObjectAsync<TestInitializeResponse>("initialize", new List<TestInitializeRequest>() { new(DummyTestInfo, new TestProjectInfo("some-path-does-not-exist")) }));
 
-    Assert.Contains("some-path-does-not-exist", ex.Message, StringComparison.OrdinalIgnoreCase);
+    await Assert.That(ex!.Message).Contains("some-path-does-not-exist", StringComparison.OrdinalIgnoreCase);
   }
 }

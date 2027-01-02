@@ -12,7 +12,7 @@ namespace EasyDotnet.ContainerTests.Workspace.Nuget;
 public abstract class WorkspaceNugetPackTests<TContainer> : WorkspaceNugetTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Pack_WithSinglePackableProject_AutoSelectsAndProducesNupkg()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -25,14 +25,14 @@ public abstract class WorkspaceNugetPackTests<TContainer> : WorkspaceNugetTestBa
     var message = await ReceiveDisplayMessageAsync();
     await packTask;
 
-    Assert.Equal(0, SelectionCallCount);
-    Assert.Equal("Pack succeeded.", message);
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
+    await Assert.That(message).IsEqualTo("Pack succeeded.");
 
     var nupkg = Path.Combine(ws.Project("Lib.Pack").Dir, "bin", "Release", "Lib.Pack.1.0.0.nupkg");
-    Assert.True(File.Exists(nupkg), $"Expected nupkg at {nupkg}");
+    await Assert.That(File.Exists(nupkg)).IsTrue().Because($"Expected nupkg at {nupkg}");
   }
 
-  [Fact]
+  [Test]
   public async Task Pack_WithMultiplePackableProjects_ShowsSelectionWithOnlyPackable()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -47,14 +47,14 @@ public abstract class WorkspaceNugetPackTests<TContainer> : WorkspaceNugetTestBa
     var selection = await ReceiveSelectionAsync(_ => null);
     await packTask;
 
-    Assert.Equal("Pick project to pack", selection.Prompt);
-    Assert.Equal(2, selection.Choices.Length);
-    Assert.Contains(selection.Choices, c => c.Display.Contains("Lib.Alpha"));
-    Assert.Contains(selection.Choices, c => c.Display.Contains("Lib.Beta"));
-    Assert.DoesNotContain(selection.Choices, c => c.Display.Contains("App.NotPackable"));
+    await Assert.That(selection.Prompt).IsEqualTo("Pick project to pack");
+    await Assert.That(selection.Choices.Length).IsEqualTo(2);
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("Lib.Alpha"));
+    await Assert.That(selection.Choices).Contains(c => c.Display.Contains("Lib.Beta"));
+    await Assert.That(selection.Choices).DoesNotContain(c => c.Display.Contains("App.NotPackable"));
   }
 
-  [Fact]
+  [Test]
   public async Task Pack_WithNoPackableProjects_DisplaysError()
   {
     using var ws = new TempWorkspaceBuilder()
@@ -68,9 +68,10 @@ public abstract class WorkspaceNugetPackTests<TContainer> : WorkspaceNugetTestBa
     var error = await ReceiveDisplayErrorAsync();
     await packTask;
 
-    Assert.Equal("No packable projects found", error);
-    Assert.Equal(0, SelectionCallCount);
+    await Assert.That(error).IsEqualTo("No packable projects found");
+    await Assert.That(SelectionCallCount).IsEqualTo(0);
   }
 }
 
+[InheritsTests]
 public sealed class WorkspaceNugetPackSdk10Linux : WorkspaceNugetPackTests<Sdk10LinuxContainer>;

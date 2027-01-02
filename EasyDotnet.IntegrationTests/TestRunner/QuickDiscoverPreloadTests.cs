@@ -39,7 +39,7 @@ public class GreetingTests
 """);
   }
 
-  [Fact]
+  [Test]
   public async Task QuickDiscover_Does_Not_Restore_Or_Build()
   {
     Environment.SetEnvironmentVariable(
@@ -55,12 +55,14 @@ public class GreetingTests
         "testrunner/quickDiscover",
         new { solutionPath = Path.Combine(_root, "Example.slnx") });
 
-    Assert.False(Directory.Exists(Path.Combine(_root, "obj")), "quickDiscover must not restore");
-    Assert.False(Directory.Exists(Path.Combine(_root, "bin")), "quickDiscover must not build");
+    await Assert.That(Directory.Exists(Path.Combine(_root, "obj"))).IsFalse().Because("quickDiscover must not restore");
+    await Assert.That(Directory.Exists(Path.Combine(_root, "bin"))).IsFalse().Because("quickDiscover must not build");
   }
 
   public void Dispose()
   {
+    // initialize made _root the process working directory; leave it first so later servers can still read the cwd.
+    Directory.SetCurrentDirectory(Path.GetTempPath());
     try { Directory.Delete(_root, recursive: true); } catch { }
   }
 }

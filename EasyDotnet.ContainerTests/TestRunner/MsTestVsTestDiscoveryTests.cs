@@ -1,5 +1,7 @@
 using EasyDotnet.ContainerTests.Docker;
 using EasyDotnet.ContainerTests.TestRunner.Fixtures;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Exceptions;
 
 namespace EasyDotnet.ContainerTests.TestRunner;
 
@@ -14,7 +16,7 @@ namespace EasyDotnet.ContainerTests.TestRunner;
 public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBase<TContainer>
   where TContainer : ServerContainer, new()
 {
-  [Fact]
+  [Test]
   public async Task Discover_MultipleNamespacesInOneFile_EachAppearsAsItsOwnLeafNamespace()
   {
     // Project root namespace is "Mst.MultiNs", so namespaces starting with "Mst.MultiNs"
@@ -28,28 +30,28 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
 
     await InitializeTestRunnerAsync(fixture);
 
-    var project = Assert.Single(NodesOfType(NodeTypeNames.Project));
+    var project = await Assert.That(NodesOfType(NodeTypeNames.Project)).HasSingleItem();
 
     var leafNamespaces = NodesOfType(NodeTypeNames.Namespace)
       .Where(n => Children(n.Id).Any(c => c.Type.Type == NodeTypeNames.TestClass))
       .OrderBy(n => n.DisplayName, StringComparer.Ordinal)
       .ToList();
 
-    Assert.Equal(2, leafNamespaces.Count);
-    Assert.Equal("N1", leafNamespaces[0].DisplayName);
-    Assert.Equal("N2", leafNamespaces[1].DisplayName);
+    await Assert.That(leafNamespaces.Count).IsEqualTo(2);
+    await Assert.That(leafNamespaces[0].DisplayName).IsEqualTo("N1");
+    await Assert.That(leafNamespaces[1].DisplayName).IsEqualTo("N2");
 
     foreach (var ns in leafNamespaces)
     {
       var classes = Children(ns.Id).Where(c => c.Type.Type == NodeTypeNames.TestClass).ToList();
-      Assert.Single(classes);
+      await Assert.That(classes).HasSingleItem();
       var methods = Children(classes[0].Id).Where(c => c.Type.Type == NodeTypeNames.TestMethod).ToList();
-      Assert.Single(methods);
-      Assert.Equal("M", methods[0].DisplayName);
+      await Assert.That(methods).HasSingleItem();
+      await Assert.That(methods[0].DisplayName).IsEqualTo("M");
     }
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_DataRowWithDisplayName_ProducesTheoryGroupWithSubcases()
   {
     // EXPECTED TO FAIL on main as of 2026-04-22 — this locks in the fix for the bug reported at the bottom of issue #841.
@@ -67,11 +69,11 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
 
     await InitializeTestRunnerAsync(fixture);
 
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "Rows");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "Rows");
 
     var theoryGroup = Children(testClass.Id)
       .SingleOrDefault(n => n.Type.Type == NodeTypeNames.TheoryGroup && n.DisplayName == "M")
-      ?? throw new Xunit.Sdk.XunitException(
+      ?? throw new AssertionException(
         $"Expected a TheoryGroup named 'M' as the only child of TestClass 'Rows'. Node dump:\n{DumpNodes()}");
 
     var subcases = Children(theoryGroup.Id)
@@ -80,10 +82,10 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
       .OrderBy(n => n, StringComparer.Ordinal)
       .ToList();
 
-    Assert.Equal(new[] { "first case", "second case" }, subcases);
+    await Assert.That(subcases).IsEquivalentTo(new[] { "first case", "second case" }, CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_SingleTargetProject_DisplayNameOmitsTargetFramework()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -95,12 +97,12 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
 
     await InitializeTestRunnerAsync(fixture);
 
-    var project = Assert.Single(NodesOfType(NodeTypeNames.Project));
-    Assert.Equal("Mst.SingleTfm", project.DisplayName);
-    Assert.Equal("net8.0", project.TargetFramework);
+    var project = await Assert.That(NodesOfType(NodeTypeNames.Project)).HasSingleItem();
+    await Assert.That(project.DisplayName).IsEqualTo("Mst.SingleTfm");
+    await Assert.That(project.TargetFramework).IsEqualTo("net8.0");
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_MultiTargetProject_DisplayNameIncludesTargetFramework()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -116,21 +118,11 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
     var projects = NodesOfType(NodeTypeNames.Project)
       .OrderBy(n => n.TargetFramework, StringComparer.Ordinal)
       .ToList();
-
-    Assert.Collection(projects,
-      project =>
-      {
-        Assert.Equal("Mst.MultiTfm (net10.0)", project.DisplayName);
-        Assert.Equal("net10.0", project.TargetFramework);
-      },
-      project =>
-      {
-        Assert.Equal("Mst.MultiTfm (net8.0)", project.DisplayName);
-        Assert.Equal("net8.0", project.TargetFramework);
-      });
+    await Assert.That(projects.Select(p => (p.DisplayName, p.TargetFramework)))
+      .IsEquivalentTo([("Mst.MultiTfm (net10.0)", (string?)"net10.0"), ("Mst.MultiTfm (net8.0)", "net8.0")], CollectionOrdering.Matching);
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_DynamicDataSource_ProducesTheoryGroupWithSubcases()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -141,17 +133,17 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
 
     await InitializeTestRunnerAsync(fixture);
 
-    var testClass = Assert.Single(NodesOfType(NodeTypeNames.TestClass), n => n.DisplayName == "Rows");
+    var testClass = await Assert.That(NodesOfType(NodeTypeNames.TestClass)).HasSingleItem(n => n.DisplayName == "Rows");
     var theoryGroup = Children(testClass.Id)
       .SingleOrDefault(n => n.Type.Type == NodeTypeNames.TheoryGroup && n.DisplayName == "M")
-      ?? throw new Xunit.Sdk.XunitException(
+      ?? throw new AssertionException(
         $"Expected a TheoryGroup named 'M'. Node dump:\n{DumpNodes()}");
 
     var subcases = Children(theoryGroup.Id).Where(n => n.Type.Type == NodeTypeNames.Subcase).ToList();
-    Assert.Equal(2, subcases.Count);
+    await Assert.That(subcases.Count).IsEqualTo(2);
   }
 
-  [Fact]
+  [Test]
   public async Task Discover_TestMethodWithCustomDisplayName_SurfacesDisplayNameOnMethodNode()
   {
     using var fixture = new TestProjectFixtureBuilder()
@@ -162,8 +154,8 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
 
     await InitializeTestRunnerAsync(fixture);
 
-    var method = Assert.Single(NodesOfType(NodeTypeNames.TestMethod));
-    Assert.Equal("custom method name", method.DisplayName);
+    var method = await Assert.That(NodesOfType(NodeTypeNames.TestMethod)).HasSingleItem();
+    await Assert.That(method.DisplayName).IsEqualTo("custom method name");
   }
 
   private string DumpNodes() =>
@@ -172,4 +164,5 @@ public abstract class MsTestVsTestDiscoveryTests<TContainer> : TestRunnerTestBas
       .Select(n => $"  [{n.Type.Type}] {n.Id} (display='{n.DisplayName}', parent={n.ParentId})"));
 }
 
+[InheritsTests]
 public sealed class MsTestVsTestDiscoverySdk10Linux : MsTestVsTestDiscoveryTests<Sdk10LinuxContainer>;

@@ -8,8 +8,8 @@ public sealed class PropertyCacheTests
 {
   public static IEnumerable<object[]> Targets() => PropertyCacheHarness.Targets();
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Cold_Call_Evaluates_And_Writes_Cache_File(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -17,19 +17,19 @@ public sealed class PropertyCacheTests
     var csproj = h.CreateSingleTfmProject();
 
     var results = await h.EvaluateAsync(csproj);
-    Assert.All(results, r => Assert.Null(r.Error));
+    await Assert.That(results).All(r => r.Error == null);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
-    Assert.Equal(0, stats.MemoryHits);
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
+    await Assert.That(stats.MemoryHits).IsEqualTo(0);
 
     var files = Directory.GetFiles(h.CacheDir);
-    Assert.Single(files);
-    Assert.EndsWith(".props.json", files[0]);
+    await Assert.That(files).HasSingleItem();
+    await Assert.That(files[0]).EndsWith(".props.json");
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Second_Call_Hits_Memory(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -39,17 +39,17 @@ public sealed class PropertyCacheTests
     var r1 = await h.EvaluateAsync(csproj);
     var r2 = await h.EvaluateAsync(csproj);
 
-    Assert.All(r1.Concat(r2), r => Assert.Null(r.Error));
-    Assert.Equal(r1[0].Project!.AssemblyName, r2[0].Project!.AssemblyName);
-    Assert.Equal(r1[0].Project!.TargetPath, r2[0].Project!.TargetPath);
+    await Assert.That(r1.Concat(r2)).All(r => r.Error == null);
+    await Assert.That(r2[0].Project!.AssemblyName).IsEqualTo(r1[0].Project!.AssemblyName);
+    await Assert.That(r2[0].Project!.TargetPath).IsEqualTo(r1[0].Project!.TargetPath);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
-    Assert.True(stats.MemoryHits >= 1, $"expected memory hits >= 1, got {stats.MemoryHits}");
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
+    await Assert.That(stats.MemoryHits >= 1).IsTrue().Because($"expected memory hits >= 1, got {stats.MemoryHits}");
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Touching_Csproj_Invalidates(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -61,11 +61,11 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Touching_Directory_Build_Props_Invalidates(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -80,11 +80,11 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Adding_New_Cs_File_Under_Glob_Invalidates(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -97,11 +97,11 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Restore_After_Cold_Evaluation_Invalidates(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -109,21 +109,19 @@ public sealed class PropertyCacheTests
     var csproj = h.CreateUnrestoredTestSdkProject();
 
     var cold = await h.EvaluateAsync(csproj);
-    Assert.False(cold[0].Project!.Raw.IsTestProject);
+    await Assert.That(cold[0].Project!.Raw.IsTestProject).IsFalse();
 
     await PropertyCacheHarness.RestoreAsync(csproj);
 
     var warm = await h.EvaluateAsync(csproj);
-    Assert.True(
-        warm[0].Project!.Raw.IsTestProject,
-        "restore generated obj/*.nuget.g.props, so IsTestProject must be re-evaluated instead of served from cache");
+    await Assert.That(warm[0].Project!.Raw.IsTestProject).IsTrue().Because("restore generated obj/*.nuget.g.props, so IsTestProject must be re-evaluated instead of served from cache");
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Restore_After_Cold_Evaluation_Invalidates_Disk_Cache(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -135,15 +133,15 @@ public sealed class PropertyCacheTests
     await h.RestartServerAsync();
 
     var warm = await h.EvaluateAsync(csproj);
-    Assert.True(warm[0].Project!.Raw.IsTestProject);
+    await Assert.That(warm[0].Project!.Raw.IsTestProject).IsTrue();
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
-    Assert.Equal(0, stats.DiskHits);
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
+    await Assert.That(stats.DiskHits).IsEqualTo(0);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task No_Op_Restore_Does_Not_Invalidate(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -156,11 +154,11 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Configuration_Produces_Separate_Entry(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -171,12 +169,12 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj, "Release");
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
-    Assert.Equal(2, Directory.GetFiles(h.CacheDir).Length);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
+    await Assert.That(Directory.GetFiles(h.CacheDir).Length).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Platform_Produces_Separate_Entry(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -191,12 +189,12 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj, platform: "x64");
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(2, stats.Evaluations);
-    Assert.Equal(2, Directory.GetFiles(h.CacheDir).Length);
+    await Assert.That(stats.Evaluations).IsEqualTo(2);
+    await Assert.That(Directory.GetFiles(h.CacheDir).Length).IsEqualTo(2);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task MultiTfm_Each_Tfm_Independent(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -204,23 +202,23 @@ public sealed class PropertyCacheTests
     var csproj = h.CreateMultiTfmProject(tfms: "net8.0;net9.0");
 
     var first = await h.EvaluateAsync(csproj);
-    Assert.Equal(2, first.Count);
+    await Assert.That(first.Count).IsEqualTo(2);
     var successCount = first.Count(r => r.Success);
-    Assert.True(successCount >= 2,
+    await Assert.That(successCount >= 2).IsTrue().Because(
         "expected both TFMs to evaluate successfully; got: " +
         string.Join(", ", first.Select(r => $"{r.TargetFramework}={(r.Success ? "OK" : r.Error?.Message)}")));
 
     var stats1 = await h.GetStatsAsync();
-    Assert.Equal(successCount, stats1.Evaluations);
+    await Assert.That(stats1.Evaluations).IsEqualTo(successCount);
 
     await h.EvaluateAsync(csproj);
     var stats2 = await h.GetStatsAsync();
-    Assert.Equal(successCount, stats2.Evaluations);
-    Assert.True(stats2.MemoryHits >= successCount);
+    await Assert.That(stats2.Evaluations).IsEqualTo(successCount);
+    await Assert.That(stats2.MemoryHits >= successCount).IsTrue();
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Parallel_Same_Project_Single_Evaluation(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -229,14 +227,15 @@ public sealed class PropertyCacheTests
 
     var tasks = Enumerable.Range(0, 10).Select(_ => h.EvaluateAsync(csproj)).ToArray();
     var results = await Task.WhenAll(tasks);
-    Assert.All(results, r => Assert.All(r, x => Assert.Null(x.Error)));
+    foreach (var r in results)
+      await Assert.That(r).All(x => x.Error == null);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Disk_Cache_Survives_Restart(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -249,12 +248,12 @@ public sealed class PropertyCacheTests
 
     await h.EvaluateAsync(csproj);
     var stats = await h.GetStatsAsync();
-    Assert.Equal(0, stats.Evaluations);
-    Assert.True(stats.DiskHits >= 1, $"expected disk hits >= 1, got {stats.DiskHits}");
+    await Assert.That(stats.Evaluations).IsEqualTo(0);
+    await Assert.That(stats.DiskHits >= 1).IsTrue().Because($"expected disk hits >= 1, got {stats.DiskHits}");
   }
 
-  [Theory]
-  [MemberData(nameof(Targets))]
+  [Test]
+  [MethodDataSource(nameof(Targets))]
   public async Task Schema_Version_Mismatch_Is_Ignored(string tfm, string exe, string[] leadingArgs)
   {
     _ = tfm;
@@ -275,7 +274,7 @@ public sealed class PropertyCacheTests
     await h.EvaluateAsync(csproj);
 
     var stats = await h.GetStatsAsync();
-    Assert.Equal(1, stats.Evaluations);
+    await Assert.That(stats.Evaluations).IsEqualTo(1);
   }
 
   private static string ComputeDiskFileName(string projectFullPath, string configuration, string? platform, string targetFramework, string msBuildVersion)
